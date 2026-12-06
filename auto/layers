@@ -82,7 +82,7 @@ case "$action" in
             printf '#!/bin/sh\nexit 101\n' > "$merged/usr/sbin/policy-rc.d"
             chmod +x "$merged/usr/sbin/policy-rc.d"
             if [ "$flavor" = storage ]; then
-                packages=$(cat config/package-lists/storage.list)
+                packages=$(cat config/layer-packages/storage.list)
                 chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
                 # shellcheck disable=SC2086
                 chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive \

@@ -81,7 +81,7 @@ for kind in ('text', 'gui'):
     args = 'vga=788 @APPEND_INSTALL@ bootkit.flavor='
     flavors = ['icewm', 'lxqt', 'cli', 'matapad']
     expected_args = [args + f + ' --- quiet' for f in flavors]
-    expected_args[-1] = 'vga=788 @APPEND_INSTALL@ auto=true priority=critical ' \
+    expected_args[-1] = 'vga=788 @APPEND_INSTALL@ auto=true ' \
         'bootkit.flavor=matapad preseed/file=/cdrom/preseed-matapad.cfg --- quiet'
     assert re.findall(r'^\s*linux\s+@KERNEL_' + kernel + r'@ (.+)$', start, re.M) == expected_args
     assert re.findall(r'^\s*append (.+)$', sys_start, re.M) == expected_args

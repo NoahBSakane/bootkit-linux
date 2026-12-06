@@ -62,6 +62,7 @@ sh "$WORK/preseed"
 grep -Fx 'set passwd/username fixture' "$WORK/calls"
 grep -Fx 'seen passwd/user-password-crypted seen true' "$WORK/calls"
 grep -Fx 'set partman/early_command /usr/lib/bootkit/matapad-preseed partition' "$WORK/calls"
+grep -Fx 'set debconf/priority critical' "$WORK/calls"
 for drive in 'sda:35:Fixture A' 'nvme0n1:45:Fixture B' 'sdc:55:Fixture C'; do
     name=${drive%%:*}
     rest=${drive#*:}

@@ -1,4 +1,4 @@
-# auto/config が set -e と限定リストの引数を先頭に付ける hook 本体。
+# auto/flavor が set -e と限定リストの引数を先頭に付ける hook 本体。
 # shellcheck shell=sh
 set -e
 [ "$#" -gt 0 ] || { echo 'forky package list is empty' >&2; exit 1; }

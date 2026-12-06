@@ -1,3 +1,6 @@
 cockpit
 cockpit-storaged
 cockpit-system
+restic
+cryptsetup
+curl

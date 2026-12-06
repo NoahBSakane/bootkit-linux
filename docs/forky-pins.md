@@ -1,6 +1,6 @@
 # forky から限定して入れる複製ツール
 
-確認日: 2026-10-25。対象: Debian 13(trixie)を基盤とする全フレーバー、amd64 / arm64。
+確認日: 2026-10-25。対象: Debian 13(trixie)を基盤とする diag 層、amd64 / arm64。
 
 ## 選定結果
 
@@ -39,7 +39,7 @@ trixie の索引で確認した live-build は `1:20250505+deb13u1`。その [De
 
 `usr/share/live/build/functions/packages.sh` の `Check_package_available` は、`apt-cache show "^<pkg>$"` の `Package:` 行がちょうど 1 行の場合だけ利用可能と判定する。trixie と forky を常設すると、同名の複数版が 2 行になり、インストーラーの部品選択が壊れる。amd64 では `libfuse3-4` の代わりに存在しない `libfuse3-3` を選んで失敗し、arm64 の GRUB 部品も判定から外れるおそれがある。
 
-そのため `config/archives/` に forky を置かず、通常のパッケージ一覧では `clonezilla`・`partclone` を trixie から入れる。`auto/config` は全フレーバー・全アーキテクチャで `config/hooks/live/0400-forky-clonezilla.hook.chroot` を生成する。対象名は `config/forky-packages.txt` だけで管理し、hook の処理本体は `auto/forky-hook.sh` に置く。
+そのため `config/archives/` に forky を置かず、通常のパッケージ一覧では `clonezilla`・`partclone` を trixie から入れる。`auto/flavor diag` は amd64・arm64 向けの diag 層を生成する際に `0400-forky-clonezilla.hook.chroot` を生成する。対象名は `config/forky-packages.txt` だけで管理し、hook の処理本体は `auto/forky-hook.sh` に置く。
 
 hook 内だけで forky の取得元と pin を追加する。既定優先度は 100、限定リストだけ 990 とし、`apt-get update` の後に `apt-get install -y -t forky` に一覧の名前を渡す。導入後は、各パッケージの dpkg の版が `apt-cache policy` の forky の版と一致することを検査する。`-t` による依存先への波及も検出するため、`libc6`・`libc-bin`・`libsystemd0`・`libudev1`・`systemd`・`udev`・`apt`・`dpkg` の導入前後の版が同一であることを確認し、違えばビルドを止める。
 

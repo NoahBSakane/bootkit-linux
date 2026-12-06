@@ -6,14 +6,17 @@ script=${BOOTKIT_LAYER_SCRIPT:-$HERE/config/includes.installer/usr/lib/live-inst
 WORK=$(mktemp -d "$HERE/test-installer-layer.XXXXXX")
 trap 'rm -rf "$WORK"' 0
 trap 'exit 1' HUP INT TERM
-mkdir -p "$WORK/bin" "$WORK/source" "$WORK/target" "$WORK/live" "$WORK/tmp"
+mkdir -p "$WORK/bin" "$WORK/source" "$WORK/target" "$WORK/live" "$WORK/tmp" "$WORK/diag"
 cat > "$WORK/bin/mount" <<'STUB'
 #!/bin/sh
-[ "${MOUNT_FAIL:-0}" = 0 ] || exit 1
 [ "$1 $2 $3 $4" = '-t squashfs -o loop,ro' ] || exit 1
+case "$5" in
+    */10-diag.squashfs) SOURCE=$DIAG ;;
+    */10-storage.squashfs) SOURCE=$STORAGE ;;
+    *) [ "${MOUNT_FAIL:-0}" = 0 ] || exit 1 ;;
+esac
 printf 'mount\n' >> "$CALLS"
 printf '%s\n' "${5##*/}" >> "$IMAGES"
-case "$5" in */10-storage.squashfs) SOURCE=$STORAGE ;; esac
 (cd "$SOURCE" && tar cf - .) | (cd "$6" && tar xf -)
 STUB
 cat > "$WORK/bin/umount" <<'STUB'
@@ -26,7 +29,7 @@ cat > "$WORK/bin/find" <<'STUB'
 #!/bin/sh
 case " $* " in
     *' -type c '*)
-        if [ "${WHITEOUT:-0}" = 1 ]; then
+        if [ "${WHITEOUT:-0}" = 1 ] && [ -f "$1/usr/bin/gui" ]; then
             exec sh -c "$7" sh "$1/fake-whiteout"
         fi
         exit 0 ;;
@@ -58,7 +61,9 @@ done
 cat > "$WORK/bin/getfattr" <<'STUB'
 #!/bin/sh
 printf '%s\n' '# file: ./usr/bin/gui' 'security.capability=0sAAAA' 
-[ "${OPAQUE:-0}" = 0 ] || printf '%s\n' 'trusted.overlay.opaque="y"'
+if [ "${OPAQUE:-0}" = 1 ] && [ -f ./usr/bin/gui ]; then
+    printf '%s\n' 'trusted.overlay.opaque="y"'
+fi
 exit 0
 STUB
 cat > "$WORK/bin/setfattr" <<'STUB'
@@ -72,11 +77,11 @@ REAL_LS=$(command -v ls)
 REAL_MKFIFO=$(command -v mkfifo)
 export REAL_FIND REAL_TAR REAL_LS REAL_MKFIFO
 PATH=$WORK/bin:$PATH
-SOURCE=$WORK/source STORAGE=$WORK/storage CALLS=$WORK/calls IMAGES=$WORK/images
+SOURCE=$WORK/source DIAG=$WORK/diag STORAGE=$WORK/storage CALLS=$WORK/calls IMAGES=$WORK/images
 BOOTKIT_LAYER_STAMP=$WORK/installed
 BOOTKIT_CMDLINE=$WORK/cmdline BOOTKIT_MEDIUM=$WORK/live BOOTKIT_TARGET=$WORK/target
 BOOTKIT_TMPDIR=$WORK/tmp BOOTKIT_SYSLOG=$WORK/syslog BOOTKIT_NO_TTY=1
-export PATH SOURCE STORAGE CALLS IMAGES BOOTKIT_LAYER_STAMP BOOTKIT_CMDLINE BOOTKIT_MEDIUM BOOTKIT_TARGET BOOTKIT_TMPDIR BOOTKIT_SYSLOG BOOTKIT_NO_TTY
+export PATH SOURCE DIAG STORAGE CALLS IMAGES BOOTKIT_LAYER_STAMP BOOTKIT_CMDLINE BOOTKIT_MEDIUM BOOTKIT_TARGET BOOTKIT_TMPDIR BOOTKIT_SYSLOG BOOTKIT_NO_TTY
 fail() { echo "FAIL: $*" >&2; cat "$WORK/output" >&2; cat "$CALLS" >&2; exit 1; }
 for path in boot/kernel etc/fstab etc/crypttab etc/default/locale var/cache/apt/pkg var/lib/apt/lists/pkg var/log/apt/history usr/bin/gui; do
     mkdir -p "$SOURCE/$(dirname "$path")"
@@ -88,7 +93,7 @@ chmod 750 "$SOURCE/etc"
 chmod 710 "$SOURCE/etc/default"
 ln -s gui "$SOURCE/usr/bin/gui-symlink"
 chmod 755 "$SOURCE/usr/bin/gui"
-for flavor in icewm lxqt; do printf 'image\n' > "$WORK/live/10-$flavor.squashfs"; done
+for flavor in diag icewm lxqt icewm-matapad; do printf 'image\n' > "$WORK/live/10-$flavor.squashfs"; done
 run() {
     : > "$CALLS"
     : > "$IMAGES"
@@ -96,19 +101,28 @@ run() {
     sh "$script" > "$WORK/output" 2>&1 || fail 'hook stopped installer'
     [ -z "$(ls -A "$WORK/tmp")" ] || fail 'workspace/mount not cleaned'
 }
-for cmdline in 'boot=live' 'bootkit.flavor=cli' 'bootkit.flavor=unknown' 'xbootkit.flavor=icewm'; do
+mkdir -p "$DIAG/usr/bin" "$DIAG/var/lib/dpkg" "$WORK/target/var/lib/dpkg"
+printf '%s\n' base diag > "$DIAG/var/lib/dpkg/status"
+touch "$DIAG/usr/bin/diagnostic"
+for cmdline in 'boot=live' '' 'bootkit.flavor=cli' 'bootkit.flavor=unknown' 'xbootkit.flavor=icewm'; do
     run "$cmdline"
-    [ ! -s "$CALLS" ] || fail "unexpected layer for $cmdline"
+    [ "$(cat "$IMAGES")" = '10-diag.squashfs' ] || fail "unexpected layer for $cmdline"
+    [ -f "$WORK/target/usr/bin/diagnostic" ] || fail 'diagnostic layer not copied'
+    cmp "$DIAG/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
 done
 for flavor in icewm lxqt; do
     for path in etc/fstab etc/crypttab etc/default/locale; do
         mkdir -p "$WORK/target/$(dirname "$path")"
         printf 'installer\n' > "$WORK/target/$path"
     done
+    mkdir -p "$SOURCE/var/lib/dpkg"
+    printf '%s\n' base diag "$flavor" > "$SOURCE/var/lib/dpkg/status"
     run "auto=true bootkit.flavor=$flavor priority=critical"
     [ -f "$WORK/target/usr/bin/gui" ] || fail 'selected layer not copied'
     [ -x "$WORK/target/usr/bin/gui" ] || fail 'mode lost'
-    [ "$(cat "$IMAGES")" = "10-$flavor.squashfs" ] || fail 'unexpected layer sequence'
+    [ "$(cat "$IMAGES")" = "$(printf '%s\n' 10-diag.squashfs "10-$flavor.squashfs")" ] || fail 'unexpected layer sequence'
+    [ -f "$WORK/target/usr/bin/diagnostic" ] || fail 'diagnostic files missing from GUI'
+    cmp "$SOURCE/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
     # shellcheck disable=SC3013
     [ "$WORK/target/usr/bin/gui" -ef "$WORK/target/usr/bin/gui-link" ] || fail 'hardlink lost'
     # shellcheck disable=SC3013
@@ -127,14 +141,14 @@ PYTHON
     for path in boot/kernel var/cache/apt/pkg var/lib/apt/lists/pkg var/log/apt/history; do
         [ ! -e "$WORK/target/$path" ] || fail "excluded $path copied"
     done
-    [ "$(cat "$CALLS")" = "$(printf 'mount\nattrs\numount')" ] || fail 'mount/attrs/cleanup missing'
+    [ "$(cat "$CALLS")" = "$(printf 'mount\nattrs\numount\nmount\nattrs\numount')" ] || fail 'mount/attrs/cleanup missing'
     grep -q "flavor=$flavor bytes=6 seconds=.*layer applied" "$WORK/syslog" || fail 'metrics missing'
     rm -rf "$WORK/target/usr"
 done
 mv "$WORK/live/10-icewm.squashfs" "$WORK/live/saved"
 run 'bootkit.flavor=icewm'
 grep -q 'layer missing; keeping CLI' "$WORK/output" || fail 'missing layer warning absent'
-[ ! -s "$CALLS" ] || fail 'missing layer mounted'
+[ "$(cat "$IMAGES")" = "10-diag.squashfs" ] || fail 'missing layer mounted'
 mv "$WORK/live/saved" "$WORK/live/10-icewm.squashfs"
 MOUNT_FAIL=1; export MOUNT_FAIL
 run 'bootkit.flavor=icewm'
@@ -145,7 +159,7 @@ for condition in WHITEOUT OPAQUE; do
     run 'bootkit.flavor=icewm'
     [ ! -e "$WORK/target/usr/bin/gui" ] || fail "$condition layer copied"
     grep -Eq 'whiteout.*keeping CLI' "$WORK/output" || fail "$condition warning absent"
-    [ "$(cat "$CALLS")" = "$(printf 'mount\numount')" ] || fail "$condition cleanup absent"
+    [ "$(cat "$CALLS")" = "$(printf 'mount\nattrs\numount\nmount\numount')" ] || fail "$condition cleanup absent"
     unset "$condition"
 done
 mkdir -p "$SOURCE/etc/skel" "$SOURCE/var/lib/dpkg" "$STORAGE/usr/bin" "$STORAGE/var/lib/dpkg"
@@ -154,11 +168,14 @@ printf '%s\n' base icewm > "$SOURCE/var/lib/dpkg/status"
 printf '%s\n' base icewm cockpit > "$STORAGE/var/lib/dpkg/status"
 touch "$STORAGE/usr/bin/cockpit"
 printf 'image\n' > "$WORK/live/10-storage.squashfs"
+rm -rf "$WORK/target/usr"
+printf '%s\n' base > "$WORK/target/var/lib/dpkg/status"
 run 'bootkit.flavor=matapad'
-[ "$(cat "$IMAGES")" = "$(printf '%s\n' 10-icewm.squashfs 10-storage.squashfs)" ] || fail 'wrong layer order'
+[ "$(cat "$IMAGES")" = "$(printf '%s\n' 10-icewm-matapad.squashfs 10-storage.squashfs)" ] || fail 'wrong layer order'
 if [ ! -f "$WORK/target/usr/bin/gui" ] || [ ! -f "$WORK/target/usr/bin/cockpit" ]; then
     fail 'two layers not copied'
 fi
+[ ! -e "$WORK/target/usr/bin/diagnostic" ] || fail 'diagnostic files copied to mataPad'
 cmp "$STORAGE/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
 [ "$(cat "$WORK/target/etc/skel/.bash_profile")" = 'keep this line' ] || fail 'GUI starts automatically'
 [ "$(cat "$BOOTKIT_LAYER_STAMP")" = installed ] || fail 'completed copy not recorded'

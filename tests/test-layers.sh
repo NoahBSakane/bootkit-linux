@@ -11,12 +11,12 @@ if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$HERE/auto/build" "$HERE/auto/layers" "$HERE/auto/modules" "$HERE/auto/flavor"
 fi
 sh "$HERE/auto/modules" generate "$WORK/live"
-for image in filesystem 10-icewm 10-lxqt 10-storage; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
+for image in filesystem 10-diag 10-icewm 10-lxqt 10-storage; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
 sh "$HERE/auto/modules" check "$WORK/live"
 [ "$(find "$WORK/live" -name '*.module' -exec basename {} \; | sort)" = "$(printf '%s\n' cli.module icewm.module lxqt.module)" ]
 for flavor in cli icewm lxqt; do
     {
-        printf '%s\n' filesystem.squashfs
+        printf '%s\n' filesystem.squashfs 10-diag.squashfs
         [ "$flavor" = cli ] || printf '10-%s.squashfs\n' "$flavor"
     } > "$WORK/expected-module"
     cmp "$WORK/expected-module" "$WORK/live/$flavor.module"
@@ -26,8 +26,8 @@ for condition in missing-base missing-delta reversed extra-layer absent-image; d
     sh "$HERE/auto/modules" generate "$WORK/live"
     case "$condition" in
         missing-base) printf '10-icewm.squashfs\n' > "$WORK/live/icewm.module" ;;
-        missing-delta) printf 'filesystem.squashfs\n' > "$WORK/live/icewm.module" ;;
-        reversed) printf '10-lxqt.squashfs\nfilesystem.squashfs\n' > "$WORK/live/lxqt.module" ;;
+        missing-delta) printf 'filesystem.squashfs\n10-diag.squashfs\n' > "$WORK/live/icewm.module" ;;
+        reversed) printf 'filesystem.squashfs\n10-lxqt.squashfs\n10-diag.squashfs\n' > "$WORK/live/lxqt.module" ;;
         extra-layer) printf '10-lxqt.squashfs\n' >> "$WORK/live/icewm.module" ;;
         absent-image) rm "$WORK/live/10-lxqt.squashfs" ;;
     esac
@@ -38,6 +38,12 @@ for condition in missing-base missing-delta reversed extra-layer absent-image; d
     echo "PASS: rejected $condition"
 done
 # Verify real stage orchestration, including failure propagation through tee.
+hook=$HERE/config/hooks/live/0900-layers.hook.binary
+sh -n "$hook"
+sed -n '/^\.\.\/auto\/layers /p' "$hook" > "$WORK/hook-stages"
+# shellcheck disable=SC2016
+printf '%s\n' '../auto/layers build "$PWD/live"' '../auto/layers check "$PWD/live"' > "$WORK/expected"
+cmp "$WORK/expected" "$WORK/hook-stages"
 mkdir -p "$WORK/build/auto" "$WORK/bin"
 cp "$HERE/auto/build" "$WORK/build/auto/"
 cat > "$WORK/bin/lb" <<'STUB'
@@ -52,7 +58,7 @@ STUB
 chmod +x "$WORK/bin/lb" "$WORK/build/auto/layers"
 STAGES=$WORK/stages; export STAGES
 (cd "$WORK/build" && PATH="$WORK/bin:$PATH" bash auto/build)
-printf '%s\n' bootstrap chroot layers installer binary source > "$WORK/expected"
+printf '%s\n' bootstrap chroot installer binary source > "$WORK/expected"
 cmp "$STAGES" "$WORK/expected"
 : > "$STAGES"
 if (cd "$WORK/build" && PATH="$WORK/bin:$PATH" FAIL_STAGE=chroot bash auto/build); then

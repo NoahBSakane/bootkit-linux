@@ -1,7 +1,8 @@
 #!/bin/sh
-# Generate only flavor additions under a build root; shared files stay intact.
+# Generate layer additions under a build root; shared files stay intact.
 set -eu
-FLAVOR=${1:?expected cli, icewm or lxqt}
+FLAVOR=${1:?expected cli, diag, icewm or lxqt}
+source_dir=$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)
 cd "${2:-.}"
 mkdir -p config/package-lists config/hooks/live config/includes.chroot/usr/local/bin
 rm -f config/package-lists/lxqt.list.chroot config/package-lists/icewm.list.chroot \
@@ -11,11 +12,50 @@ rm -rf config/includes.chroot/etc/skel
 rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf
 case "$FLAVOR" in
 	cli) ;;
+	diag)
+        arch=${3:?expected amd64 or arm64}
+        awk -v arch="$arch" '
+            BEGIN { enabled = 1 }
+            $1 == "#if" && $2 == "ARCHITECTURES" {
+                enabled = 0
+                for (i = 3; i <= NF; i++)
+                    if ($i == arch) enabled = 1
+            }
+            $1 == "#endif" { enabled = 1 }
+            enabled && NF && $1 !~ /^#/ { print }
+        ' "$source_dir/config/layer-packages/diag.list" > diag.packages
+        includes=config/includes.chroot
+        cp -R "$source_dir/auto/survey/." "$includes/usr/local/bin/"
+        find "$includes/usr/local/bin" -type f -exec chmod +x {} \;
+        {
+            printf '%s\n' '#!/bin/sh' 'set -e'
+            printf 'set --'
+            while IFS= read -r package; do
+                case "$package" in
+                    ''|\#*) continue ;;
+                    *[!a-z0-9+.-]*) echo "invalid forky package: $package" >&2; exit 1 ;;
+                esac
+                printf ' %s' "$package"
+            done < "$source_dir/config/forky-packages.txt"
+            printf '\n'
+            cat "$source_dir/auto/forky-hook.sh"
+        } > config/hooks/live/0400-forky-clonezilla.hook.chroot
+        chmod +x config/hooks/live/0400-forky-clonezilla.hook.chroot
+        if [ "$arch" = amd64 ]; then
+            units=$includes/etc/systemd/system
+            mkdir -p "$units/multi-user.target.wants" "$units/getty@tty1.service.d"
+            printf '%s\n' '[Unit]' 'ConditionKernelCommandLine=!bootkit.survey' > "$units/getty@tty1.service.d/survey.conf"
+            cp "$source_dir/auto/bootkit-survey.service" "$units/"
+            cp "$source_dir/auto/bootkit-survey-session" "$includes/usr/local/bin/"
+            chmod +x "$includes/usr/local/bin/bootkit-survey-session"
+            ln -sf ../bootkit-survey.service "$units/multi-user.target.wants/bootkit-survey.service"
+        fi
+        ;;
 	lxqt)
 		mkdir -p config/package-lists
 		printf '%s\n' live-task-lxqt calamares calamares-settings-debian gparted > config/package-lists/lxqt.list.chroot
         # Replace calamares-settings-debian's /etc module config after installation.
-        # Only the LXQt layer contains Calamares and this two-image config.
+        # Only the LXQt layer contains Calamares and this three-image config.
         mkdir -p config/includes.chroot/etc/calamares/modules
         cat > config/includes.chroot/etc/calamares/modules/unpackfs.conf <<'EOF'
 ---
@@ -23,6 +63,17 @@ unpack:
     - source: "/run/live/medium/live/filesystem.squashfs"
       sourcefs: "squashfs"
       destination: ""
+    - source: "/run/live/medium/live/10-diag.squashfs"
+      sourcefs: "squashfs"
+      destination: ""
+      exclude:
+          - "/boot"
+          - "/etc/fstab"
+          - "/etc/crypttab"
+          - "/etc/default/locale"
+          - "/var/cache/apt"
+          - "/var/lib/apt/lists"
+          - "/var/log"
     - source: "/run/live/medium/live/10-lxqt.squashfs"
       sourcefs: "squashfs"
       destination: ""
@@ -118,8 +169,8 @@ EOF
 		# shellcheck disable=SC2016
 		printf '%s\n' \
 			'[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"' \
-			'# tty1 の自動ログイン後に X を起動する。起動オプションに nox があるときは、CLI のまま(あとで startx で起動できる)。' \
-			'if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && ! grep -qw nox /proc/cmdline; then exec startx; fi' \
+			'# Live の tty1 で X を起動する。起動オプション nox で抑止できる。' \
+			'if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && grep -qw boot=live /proc/cmdline && ! grep -qw nox /proc/cmdline; then exec startx; fi' \
 			> config/includes.chroot/etc/skel/.bash_profile
 		;;
 	*) echo "unsupported FLAVOR: $FLAVOR" >&2; exit 1 ;;

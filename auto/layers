@@ -1,6 +1,6 @@
 #!/bin/bash
-# Linux/root only. Never writes to the base chroot. Runtime is O(B + I + L + S),
-# with one writable upper at a time; squashfs compression uses all available CPUs.
+# Linux/root only. Builds one upperdir at a time against the exact lower
+# images shipped on the ISO. SquashFS compression uses all CPUs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [ "$(uname -s)" != Linux ] || [ "$(id -u)" != 0 ]; then
@@ -19,9 +19,9 @@ mount_at() {
     mount "$@" "$target"
     mounts+=("$target")
 }
-unmount_all() {
-    local i keep=${1:-0}
-    for ((i=${#mounts[@]}-1; i>=keep; i--)); do
+unmount_to() {
+    local count=$1 i
+    for ((i=${#mounts[@]}-1; i>=count; i--)); do
         umount -R "${mounts[$i]}" || return 1
         unset 'mounts[i]'
     done
@@ -29,7 +29,7 @@ unmount_all() {
 cleanup() {
     local status=$?
     trap - EXIT
-    if unmount_all; then
+    if unmount_to 0; then
         rm -rf "$scratch"
     else
         echo "Unmount failed; retaining $scratch" >&2
@@ -40,151 +40,214 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 pack() {
-    mksquashfs "$1" "$2" -noappend -comp xz -xattrs -no-progress "${@:3}"
+    mksquashfs "$1" "$2" -noappend -comp xz -xattrs -no-progress
 }
+mount_images() {
+    local image stem
+    lower=$base
+    for image do
+        stem=${image%.squashfs}
+        mkdir -p "$dir/$stem"
+        mount_at "$dir/$stem" -t squashfs -o loop,ro "$images/$image"
+        lower=$dir/$stem:$lower
+    done
+}
+mount_upper() {
+    mkdir -p "$dir/upper" "$dir/work" "$merged"
+    mount_at "$merged" -t overlay overlay -o \
+        "lowerdir=$lower,upperdir=$dir/upper,workdir=$dir/work,redirect_dir=off,metacopy=off,index=off"
+}
+inventory() {
+    # dpkg-query expands the format variables.
+    # shellcheck disable=SC2016
+    chroot "$1" dpkg-query -W -f='${db:Status-Status} ${binary:Package}\t${Version}\n' |
+        sed -n 's/^installed //p' | LC_ALL=C sort
+}
+check_packages() {
+    local audit
+    audit=$(chroot "$1" dpkg --audit) || return
+    if [ -n "$audit" ]; then
+        printf '%s\n' "$audit" >&2
+        return 1
+    fi
+    chroot "$1" apt-get check
+}
+build_layer() {
+    local layer=$1 name=$2 dir merged lower parents parent_mounts
+    local list
+    local -a packages options=(--install-recommends)
+    shift 2
+    dir=$scratch/$name
+    merged=$dir/merged
+    mkdir -p "$dir"
+    mount_images "$@"
+    parents=$base
+    if [ "$#" -gt 0 ]; then
+        parents=$dir/parents
+        mkdir -p "$parents"
+        mount_at "$parents" -t overlay overlay -o "lowerdir=$lower"
+    fi
+    parent_mounts=${#mounts[@]}
+    mount_upper
+    inventory "$merged" > "$dir/before.packages"
+    # Build-only mounts cannot leak into the layer. Prevent service starts.
+    mkdir -p "$merged/dev" "$merged/proc" "$merged/sys" "$merged/run"
+    mount_at "$merged/dev" --rbind /dev
+    mount --make-rslave "$merged/dev"
+    mount_at "$merged/proc" -t proc proc
+    mount_at "$merged/sys" --rbind /sys
+    mount --make-rslave "$merged/sys"
+    mount_at "$merged/run" -t tmpfs tmpfs
+    rm -f "$merged/etc/resolv.conf" "$merged/usr/sbin/policy-rc.d"
+    cp /etc/resolv.conf "$merged/etc/resolv.conf"
+    printf '#!/bin/sh\nexit 101\n' > "$merged/usr/sbin/policy-rc.d"
+    chmod +x "$merged/usr/sbin/policy-rc.d"
+
+    if [ "$layer" = storage ]; then
+        list=config/layer-packages/storage.list
+        options=(--no-install-recommends)
+    else
+        sh auto/flavor "$layer" "$dir" "$arch"
+        list=$dir/config/package-lists/$layer.list.chroot
+        case "$name" in
+            10-diag) list=$dir/diag.packages; options+=(modemmanager-) ;;
+            10-icewm-matapad) options+=(modemmanager-) ;;
+        esac
+    fi
+    mapfile -t packages < "$list"
+    chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
+    chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+        apt-get install -y --no-remove "${options[@]}" "${packages[@]}"
+    if [ "$layer" != storage ]; then
+        cp -a "$dir/config/includes.chroot/." "$merged/"
+    fi
+    # Keep the ordinary GUI package selection and its existing ModemManager policy.
+    case "$name" in
+        10-icewm|10-lxqt) chroot "$merged" apt-get purge -y modemmanager ;;
+    esac
+    case "$layer" in
+        diag)
+            chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive /bin/sh \
+                < "$dir/config/hooks/live/0400-forky-clonezilla.hook.chroot"
+            ;;
+        icewm)
+            chroot "$merged" /bin/sh < "$dir/config/hooks/live/0200-icewm-keys.hook.chroot"
+            ;;
+    esac
+    chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot
+    # status is the full package database for this exact stack. The rest of
+    # /var/lib/dpkg and the APT state are carried along as filesystem changes.
+    inventory "$merged" > "$images/$name.packages"
+    # A layer's full inventory includes every package installed below it.
+    cut -f1 "$dir/before.packages" > "$dir/before"
+    cut -f1 "$images/$name.packages" > "$dir/after"
+    LC_ALL=C comm -23 "$dir/before" "$dir/after" > "$dir/removed"
+    if [ -s "$dir/removed" ]; then
+        printf 'Removed lower-layer packages in %s:\n' "$name" >&2
+        cat "$dir/removed" >&2
+        return 1
+    fi
+
+    unmount_to "$parent_mounts"
+    # Discard the temporary upper entries and leave the lower copies visible.
+    rm -f "$dir/upper/etc/resolv.conf" "$dir/upper/usr/sbin/policy-rc.d"
+    rm -rf "$dir/upper/boot" "$dir/upper/var/cache/apt" \
+        "$dir/upper/var/lib/apt/lists" "$dir/upper/var/log"
+    sh auto/strip-new-opaque "$parents" "$dir/upper"
+    sh auto/assert-additive "$dir/upper"
+    pack "$dir/upper" "$images/$name.squashfs"
+    du -h "$images/$name.squashfs"
+    unmount_to 1
+    rm -rf "$dir"
+}
+check_view() {
+    local flavor=$1 expected=$2 executable package
+    check_packages "$merged"
+    inventory "$merged" > "$dir/actual.packages"
+    diff -u "$images/$expected.packages" "$dir/actual.packages"
+    for executable in icewm startlxqt; do
+        case "$flavor:$executable" in
+            icewm:icewm|matapad:icewm|lxqt:startlxqt) test -x "$merged/usr/bin/$executable" ;;
+            *) test ! -e "$merged/usr/bin/$executable" ;;
+        esac
+    done
+    if [ "$flavor" = matapad ]; then
+        test -x "$merged/usr/lib/cockpit/cockpit-ws"
+        test -x "$merged/usr/bin/restic"
+        for package in nwipe chntpw dislocker clonezilla; do
+            if grep -q "^${package}[[:space:]]" "$dir/actual.packages"; then
+                echo "Unexpected diagnostic package in mataPad: $package" >&2
+                return 1
+            fi
+        done
+    else
+        grep -q '^nwipe[[:space:]]' "$dir/actual.packages"
+        test ! -e "$merged/usr/lib/cockpit/cockpit-ws"
+    fi
+}
+check_live() {
+    local flavor=$1 dir=$scratch/live-$1 merged lower top
+    local -a stack
+    merged=$dir/merged
+    mapfile -t stack < "$images/$flavor.module"
+    mount_images "${stack[@]:1}"
+    top=${stack[${#stack[@]}-1]}
+    mount_upper
+    check_view "$flavor" "${top%.squashfs}"
+    unmount_to 1
+    rm -rf "$dir"
+    echo "PASS: Live $flavor package state"
+}
+check_install() {
+    local flavor=$1 expected=$2 dir=$scratch/install-${1:-default} merged lower=$base
+    merged=$dir/merged
+    mount_upper
+    mkdir "$dir/tmp"
+    printf '%s\n' "${flavor:+bootkit.flavor=$flavor}" > "$dir/cmdline"
+    # The writable target starts with only the base, as it does after d-i's copy.
+    BOOTKIT_CMDLINE="$dir/cmdline" BOOTKIT_MEDIUM="$images" BOOTKIT_TARGET="$merged" \
+        BOOTKIT_TMPDIR="$dir/tmp" BOOTKIT_SYSLOG="$dir/syslog" BOOTKIT_NO_TTY=1 \
+        BOOTKIT_LAYER_STAMP="$dir/matapad-installed" \
+        sh config/includes.installer/usr/lib/live-installer.d/00bootkit-layer
+    check_view "${flavor:-cli}" "$expected"
+    unmount_to 1
+    rm -rf "$dir"
+    echo "PASS: installer ${flavor:-default} package state"
+}
+live=$(cd "${2:-binary/live}" && pwd)
+base=$scratch/base
+mkdir "$base"
+mount_at "$base" -t squashfs -o loop,ro "$live/filesystem.squashfs"
 case "$action" in
     build)
-        [ -s chroot/var/lib/dpkg/status ] || { echo 'Run lb chroot first' >&2; exit 1; }
-        mkdir -p .layers/images
-        for flavor in icewm lxqt storage; do
-            dir=$scratch/$flavor
-            merged=$dir/merged
-            mkdir -p "$dir/upper" "$dir/work" "$merged"
-            lower=$root/chroot
-            lower_view=$lower
-            if [ "$flavor" = storage ]; then
-                # Build against the exact IceWM image used by the installer.
-                mkdir -p "$dir/icewm" "$dir/lower"
-                mount_at "$dir/icewm" -t squashfs -o loop,ro "$root/.layers/images/10-icewm.squashfs"
-                lower=$dir/icewm:$lower
-                lower_view=$dir/lower
-                mount_at "$lower_view" -t overlay overlay -o "lowerdir=$lower"
-            fi
-            mount_at "$merged" -t overlay overlay -o \
-                "lowerdir=$lower,upperdir=$dir/upper,workdir=$dir/work,redirect_dir=off,metacopy=off,index=off"
-            lower_mounts=$((${#mounts[@]} - 1))
-            # Build-only mounts cannot leak into the layer. Prevent service starts.
-            mkdir -p "$merged/dev" "$merged/proc" "$merged/sys" "$merged/run"
-            mount_at "$merged/dev" --rbind /dev
-            mount --make-rslave "$merged/dev"
-            mount_at "$merged/proc" -t proc proc
-            mount_at "$merged/sys" --rbind /sys
-            mount --make-rslave "$merged/sys"
-            mount_at "$merged/run" -t tmpfs tmpfs
-            for file in etc/resolv.conf usr/sbin/policy-rc.d; do
-                mkdir -p "$dir/saved/$(dirname "$file")"
-                if [ -e "$merged/$file" ] || [ -L "$merged/$file" ]; then
-                    cp -a "$merged/$file" "$dir/saved/$file"
-                fi
-                rm -f "$merged/$file"
-            done
-            cp /etc/resolv.conf "$merged/etc/resolv.conf"
-            printf '#!/bin/sh\nexit 101\n' > "$merged/usr/sbin/policy-rc.d"
-            chmod +x "$merged/usr/sbin/policy-rc.d"
-            if [ "$flavor" = storage ]; then
-                packages=$(cat config/layer-packages/storage.list)
-                chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
-                # shellcheck disable=SC2086
-                chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
-                    apt-get install -y --no-install-recommends $packages
-                audit=$(chroot "$merged" dpkg --audit)
-                [ -z "$audit" ] || { printf '%s\n' "$audit" >&2; exit 1; }
-                chroot "$merged" apt-get check
-            else
-                sh auto/flavor "$flavor" "$dir"
-                # Package names are a trusted, whitespace-separated generated list.
-                packages=$(cat "$dir/config/package-lists/$flavor.list.chroot")
-                chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
-                # shellcheck disable=SC2086
-                chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get install -y $packages
-                cp -a "$dir/config/includes.chroot/." "$merged/"
-                if [ "$flavor" = icewm ]; then
-                    chroot "$merged" /bin/sh < "$dir/config/hooks/live/0200-icewm-keys.hook.chroot"
-                fi
-                # GUI dependencies can reintroduce services disabled in the base.
-                # No autoremove here: it would remove base packages and leave whiteouts.
-                chroot "$merged" /bin/sh -c 'apt-get purge -y modemmanager || :'
-                chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot
-            fi
-            chroot "$merged" apt-get clean
-            chroot "$merged" dpkg-query -W > ".layers/images/$flavor.packages"
-            # Restore build-only files before recording the upper.
-            for file in etc/resolv.conf usr/sbin/policy-rc.d; do
-                rm -f "$merged/$file"
-                if [ -e "$dir/saved/$file" ] || [ -L "$dir/saved/$file" ]; then
-                    cp -a "$dir/saved/$file" "$merged/$file"
-                fi
-            done
-            # Clear through the merged view, so lower caches are hidden too.
-            find "$merged/var/cache/apt" "$merged/var/lib/apt/lists" "$merged/var/log" \
-                -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
-            # Unmount the writable tree while preserving storage's lower view.
-            unmount_all "$lower_mounts"
-            # These paths are deliberately excluded from the installed layer.
-            # Clear their upper entries too, including cache-cleanup whiteouts.
-            rm -rf "$dir/upper/boot" "$dir/upper/var/cache/apt" \
-                "$dir/upper/var/lib/apt/lists" "$dir/upper/var/log"
-            # Build-only policy file can leave a whiteout when absent in base.
-            if [ ! -e "$lower_view/usr/sbin/policy-rc.d" ]; then
-                rm -f "$dir/upper/usr/sbin/policy-rc.d"
-            fi
-            # Directories new to this layer carry a harmless opaque mark; drop it.
-            sh auto/strip-new-opaque "$lower_view" "$dir/upper"
-            unmount_all
-            sh auto/assert-additive "$dir/upper"
-            pack "$dir/upper" "$root/.layers/images/10-$flavor.squashfs" -e boot
-            du -h ".layers/images/10-$flavor.squashfs"
-            # No full flavor tree is retained while constructing the next one.
-            rm -rf "$dir"
-        done
-        sh auto/modules generate .layers/images
+        arch=$(chroot "$base" dpkg --print-architecture)
+        images=$root/.layers/images
+        mkdir -p "$images"
+        build_layer diag 10-diag
+        build_layer icewm 10-icewm 10-diag.squashfs
+        build_layer lxqt 10-lxqt 10-diag.squashfs
+        build_layer icewm 10-icewm-matapad
+        build_layer storage 10-storage 10-icewm-matapad.squashfs
+        sh auto/modules generate "$images"
         ;;
     check)
-        live=${2:-binary/live}
-        live=$(cd "$live" && pwd)
-        sh auto/modules check "$live"
-        test -s "$live/10-storage.squashfs"
-        # Reject each overlay deletion mechanism independently, using real
-        # Linux devices/xattrs in the same privileged container as the build.
-        probe=$scratch/probe
-        mkdir -p "$probe/opaque"
-        sh auto/assert-additive "$probe"
-        mknod "$probe/deleted" c 0 0
-        if sh auto/assert-additive "$probe"; then
-            echo 'ERROR: additive check accepted whiteout' >&2; exit 1
-        fi
-        rm "$probe/deleted"
-        setfattr -n trusted.overlay.opaque -v y "$probe/opaque"
-        if sh auto/assert-additive "$probe"; then
-            echo 'ERROR: additive check accepted opaque directory' >&2; exit 1
-        fi
-        echo 'PASS: additive check rejects whiteout and opaque independently'
-        # Mount the actual binary_rootfs output, not a separately made base.
-        mkdir -p "$scratch/base" "$scratch/delta" "$scratch/merged"
-        mount_at "$scratch/base" -t squashfs -o loop,ro "$live/filesystem.squashfs"
-        for flavor in cli icewm lxqt; do
-            lower=$scratch/base
-            if [ "$flavor" != cli ]; then
-                mount_at "$scratch/delta" -t squashfs -o loop,ro "$live/10-$flavor.squashfs"
-                sh auto/assert-additive "$scratch/delta"
-                lower=$scratch/delta:$lower
-            fi
-            # Match live-boot's writable top, including CLI's single lowerdir.
-            mkdir -p "$scratch/runtime-$flavor/upper" "$scratch/runtime-$flavor/work"
-            mount_at "$scratch/merged" -t overlay overlay -o \
-                "lowerdir=$lower,upperdir=$scratch/runtime-$flavor/upper,workdir=$scratch/runtime-$flavor/work"
-            for executable in icewm startlxqt; do
-                case "$flavor:$executable" in
-                    icewm:icewm|lxqt:startlxqt) test -x "$scratch/merged/usr/bin/$executable" ;;
-                    *) test ! -e "$scratch/merged/usr/bin/$executable" ;;
-                esac
-            done
-            umount "$scratch/merged"; unset 'mounts[${#mounts[@]}-1]'
-            if [ "$flavor" != cli ]; then
-                umount "$scratch/delta"; unset 'mounts[${#mounts[@]}-1]'
-            fi
-            echo "PASS: mounted $flavor module; GUI executables isolated"
+        images=$live
+        sh auto/modules check "$images"
+        for image in 10-diag 10-icewm 10-lxqt 10-icewm-matapad 10-storage; do
+            mkdir "$scratch/image"
+            mount_at "$scratch/image" -t squashfs -o loop,ro "$images/$image.squashfs"
+            sh auto/assert-additive "$scratch/image"
+            unmount_to 1
+            rmdir "$scratch/image"
         done
+        for flavor in cli icewm lxqt; do
+            check_live "$flavor"
+        done
+        check_install "" 10-diag
+        check_install cli 10-diag
+        check_install icewm 10-icewm
+        check_install lxqt 10-lxqt
+        check_install matapad 10-storage
         ;;
     *) echo "Unknown layer action: $action" >&2; exit 1 ;;
 esac

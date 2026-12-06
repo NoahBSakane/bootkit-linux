@@ -24,6 +24,7 @@ arg() {
 }
 safe=config/includes.chroot/etc/initramfs-tools/scripts/init-top/bootkit-safe
 hook=config/includes.chroot/etc/initramfs-tools/hooks/bootkit-safe
+diag=diag/config/includes.chroot
 # テンプレートの各項目を区切って調べ、他の項目の文字列では代用できなくする。
 entry() {
     awk -v title="$2" '
@@ -81,20 +82,20 @@ PYTHON
         for id in edge14-0578 g560 generic; do
             grep -Fq "bootkit.safe=1 bootkit.survey=$id" "$sys/live.cfg.in" || fail "BIOS survey $id がない"
             grep -Fq "bootkit.safe=1 bootkit.survey=$id" "$grub/grub.cfg" || fail "GRUB survey $id がない"
-            [ -f "config/includes.chroot/usr/local/bin/profiles/$id.sh" ] || fail 'プロファイルが未組込'
+            [ -f "$diag/usr/local/bin/profiles/$id.sh" ] || fail 'プロファイルが未組込'
         done
-        contains config/includes.chroot/etc/systemd/system/bootkit-survey.service 'ConditionKernelCommandLine=bootkit.survey'
-        contains config/includes.chroot/etc/systemd/system/bootkit-survey.service 'TTYPath=/dev/tty1'
-        contains config/includes.chroot/etc/systemd/system/getty@tty1.service.d/survey.conf 'ConditionKernelCommandLine=!bootkit.survey'
-        [ -L config/includes.chroot/etc/systemd/system/multi-user.target.wants/bootkit-survey.service ] || fail 'service 未有効'
-        sh -n config/includes.chroot/usr/local/bin/bootkit-survey-session
+        contains "$diag"/etc/systemd/system/bootkit-survey.service 'ConditionKernelCommandLine=bootkit.survey'
+        contains "$diag"/etc/systemd/system/bootkit-survey.service 'TTYPath=/dev/tty1'
+        contains "$diag"/etc/systemd/system/getty@tty1.service.d/survey.conf 'ConditionKernelCommandLine=!bootkit.survey'
+        [ -L "$diag"/etc/systemd/system/multi-user.target.wants/bootkit-survey.service ] || fail 'service 未有効'
+        sh -n "$diag"/usr/local/bin/bootkit-survey-session
     else
         if grep -q bootkit.survey "$grub/grub.cfg" "$sys/live.cfg.in"; then fail 'arm64 に survey メニューがある'; fi
-        [ ! -e config/includes.chroot/etc/systemd/system/bootkit-survey.service ] || fail 'arm64 に survey service がある'
+        [ ! -e "$diag"/etc/systemd/system/bootkit-survey.service ] || fail 'arm64 に survey service がある'
     fi
     if [ "$arch" = amd64 ]; then
         # シェルへの遷移だけをスタブへ差し替え、引数解析は生成した実物を実行する。
-        sed 's|exec /bin/sh -i|exec survey-test-shell -i|' config/includes.chroot/usr/local/bin/bootkit-survey-session > session-test.sh
+        sed 's|exec /bin/sh -i|exec survey-test-shell -i|' "$diag"/usr/local/bin/bootkit-survey-session > session-test.sh
         # shellcheck disable=SC2016
         printf '#!/bin/sh\nprintf "survey %%s\\n" "$*" >> "$SESSION_LOG"\n' > "$WORK/bin/survey"
         # shellcheck disable=SC2016
@@ -196,6 +197,9 @@ FUNCS
     rm -r "$DESTDIR" "$CONFDIR"
 }
 for arch in amd64 arm64; do
+    rm -rf diag
+    mkdir diag
+    sh auto/flavor diag diag "$arch"
     for flavor in icewm cli lxqt; do
         ARCH=$arch sh auto/config > lb.log
         sh auto/flavor "$flavor"

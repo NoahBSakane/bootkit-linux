@@ -1,0 +1,27 @@
+# Live の起動と導入先の基本システム。カーネルとファームウェアは live-build が選ぶ。
+systemd-sysv
+initramfs-tools
+live-boot
+live-boot-initramfs-tools
+live-config
+live-config-systemd
+live-tools
+user-setup
+sudo
+locales
+keyboard-configuration
+console-setup
+iproute2
+ifupdown
+dhcpcd-base
+ca-certificates
+e2fsprogs
+kmod
+util-linux
+procps
+coreutils
+
+openssh-server
+mdadm
+btrfs-progs
+smartmontools

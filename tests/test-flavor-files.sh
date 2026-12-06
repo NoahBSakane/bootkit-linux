@@ -21,7 +21,6 @@ cd "$WORK"
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 contains() { grep -Fqx -- "$2" "$1" || fail "$1: $2 がない"; }
 run_config() { sh auto/config > lb.log; sh auto/flavor "$1"; }
-hook=config/hooks/live/0100-no-modemmanager.hook.chroot
 ssh_hook=config/hooks/live/0300-ssh-off.hook.chroot
 ssh_on=config/includes.chroot/usr/local/bin/ssh-on
 keys_hook=config/hooks/live/0200-icewm-keys.hook.chroot
@@ -32,14 +31,14 @@ packages=config/package-lists/icewm.list.chroot
 check_icewm() {
     run_config icewm
     check_common
-    for file in "$hook" "$keys_hook" "$kbd" "$ime"; do
+    for file in "$keys_hook" "$kbd" "$ime"; do
         [ -x "$file" ] || fail "$file が実行可能でない"
         sh -n "$file"
     done
     sh -n config/includes.chroot/etc/skel/.xinitrc
     sh -n config/includes.chroot/etc/skel/.bash_profile
     if command -v shellcheck >/dev/null 2>&1; then
-        shellcheck -s sh "$hook" "$keys_hook" "$kbd" "$ime" config/includes.chroot/etc/skel/.xinitrc
+        shellcheck -s sh "$keys_hook" "$kbd" "$ime" config/includes.chroot/etc/skel/.xinitrc
         # .bashrc は Live ユーザーのホームに作られるため、ここでは追跡できない。
         shellcheck -s sh -e SC1091 config/includes.chroot/etc/skel/.bash_profile
     fi
@@ -49,8 +48,7 @@ check_icewm() {
         fcitx5-frontend-gtk3 fcitx5-frontend-qt5 im-config fonts-noto-cjk; do
         contains "$packages" "$package"
     done
-    contains "$hook" 'apt-get purge -y modemmanager || :'
-    contains "$hook" 'apt-get autoremove -y || :'
+    grep -Fq 'grep -qw boot=live /proc/cmdline' config/includes.chroot/etc/skel/.bash_profile
     contains config/includes.chroot/etc/skel/.config/autostart/org.fcitx.Fcitx5.desktop 'Hidden=true'
     contains config/includes.chroot/etc/skel/.xinitrc \
         'export GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx'
@@ -158,7 +156,7 @@ for path in Path('config/archives').glob('*.list.chroot'):
         }, (f'{path}: live-build の Check_package_available が壊れる'
             '(Debian の別スイートを、取得元に常設しない)')
 assert not list(Path('config/archives').glob('*forky*')), 'forky の archives が残っている'
-hook = Path('config/hooks/live/0400-forky-clonezilla.hook.chroot').read_text()
+hook = Path('diag/config/hooks/live/0400-forky-clonezilla.hook.chroot').read_text()
 assert 'set -- ' + ' '.join(allowed) + '\n' in hook
 for expected in ('set -e', 'trap cleanup 0', "trap 'exit 1' HUP INT TERM",
                  'rm -f "$source_file" "$pin_file"',
@@ -170,7 +168,7 @@ for expected in ('set -e', 'trap cleanup 0', "trap 'exit 1' HUP INT TERM",
     assert expected in hook, f'hook に {expected} がない'
 assert '|| :' not in hook
 PYTHON
-    forky_hook=config/hooks/live/0400-forky-clonezilla.hook.chroot
+    forky_hook=diag/config/hooks/live/0400-forky-clonezilla.hook.chroot
     [ -x "$forky_hook" ] || fail 'forky hook が実行可能でない'
     sh -n "$forky_hook"
     if command -v shellcheck >/dev/null 2>&1; then
@@ -178,22 +176,13 @@ PYTHON
     fi
 }
 check_common() {
-    check_forky
-    find auto/survey -type f | while IFS= read -r source; do
-        installed=config/includes.chroot/usr/local/bin/${source#auto/survey/}
-        [ -x "$installed" ] || fail "$installed が実行可能でない"
-        cmp "$source" "$installed"
-        sh -n "$installed"
-    done
-    for file in "$hook" "$ssh_hook" "$ssh_on"; do
+    for file in "$ssh_hook" "$ssh_on"; do
         [ -x "$file" ] || fail "$file が実行可能でない"
         sh -n "$file"
     done
     if command -v shellcheck >/dev/null 2>&1; then
-        shellcheck -s sh "$hook" "$ssh_hook" "$ssh_on"
+        shellcheck -s sh "$ssh_hook" "$ssh_on"
     fi
-    contains "$hook" 'apt-get purge -y modemmanager || :'
-    contains "$hook" 'apt-get autoremove -y || :'
     # socket の有無と disable 失敗の許容を別々に確認する。
     for MOCK_SOCKET_STATUS in 0 1; do
         for MOCK_SYSTEMCTL_STATUS in 0 1; do
@@ -254,15 +243,10 @@ cat > bin/fcitx5 <<'STUB'
 [ "$1" = -d ] && [ "$GTK_IM_MODULE" = fcitx ] &&
     [ "$QT_IM_MODULE" = fcitx ] && [ "$XMODIFIERS" = '@im=fcitx' ]
 STUB
-cat > bin/apt-get <<'STUB'
-#!/bin/sh
-printf '%s\n' "$*" >> "$MOCK_APT_LOG"
-exit 1
-STUB
-chmod +x bin/setxkbmap bin/loadkeys bin/fcitx5 bin/apt-get
-MOCK_LAYOUT=$WORK/layout MOCK_KEYMAP=$WORK/keymap MOCK_APT_LOG=$WORK/apt.log
+chmod +x bin/setxkbmap bin/loadkeys bin/fcitx5
+MOCK_LAYOUT=$WORK/layout MOCK_KEYMAP=$WORK/keymap
 XDG_STATE_HOME=$WORK/state
-export MOCK_LAYOUT MOCK_KEYMAP MOCK_APT_LOG XDG_STATE_HOME
+export MOCK_LAYOUT MOCK_KEYMAP XDG_STATE_HOME
 printf '%s\n' jp > "$MOCK_LAYOUT"
 [ "$(DISPLAY=:99 sh "$kbd")" = us ] || fail 'X: jp → us'
 contains "$MOCK_LAYOUT" us
@@ -275,17 +259,19 @@ contains "$MOCK_KEYMAP" us
 [ "$(DISPLAY='' sh "$kbd")" = jp ] || fail 'console: us → jp'
 contains "$MOCK_KEYMAP" jp106
 [ "$(sh "$ime")" = 'このあとに起動するアプリで日本語入力が使える' ] || fail 'ime-on の起動'
-sh "$hook"
-printf '%s\n' 'purge -y modemmanager' 'autoremove -y' > expected-apt
-cmp expected-apt "$MOCK_APT_LOG"
 check_clean cli
 check_icewm
 check_clean lxqt
-# 全アーキテクチャ・全フレーバーで一時導入 hook を生成する。
+# 両アーキテクチャの diag 層に一時導入 hook と調査スクリプトを生成する。
+mkdir diag
 for arch in amd64 arm64; do
-    for flavor in cli lxqt icewm; do
-        ARCH=$arch run_config "$flavor"
-        check_forky
+    sh auto/flavor diag diag "$arch"
+    check_forky
+    find auto/survey -type f | while IFS= read -r source; do
+        installed=diag/config/includes.chroot/usr/local/bin/${source#auto/survey/}
+        [ -x "$installed" ] || fail "$installed が実行可能でない"
+        cmp "$source" "$installed"
+        sh -n "$installed"
     done
 done
 printf '%s\n' 'ALL PASS: 全フレーバーの共通 hook・SSH、icewm の生成・動作、icewm → cli / lxqt の削除'

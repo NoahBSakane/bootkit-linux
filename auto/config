@@ -1,44 +1,19 @@
 #!/bin/sh
 # live-build の設定。Debian 13(trixie)。
 #   ARCH:   amd64(既定)か arm64
-#   cli 基本層と icewm / lxqt 差分層を、起動メニューで選ぶ。
+#   Live は基本層、diag 層、選択した GUI 層を起動メニューで選ぶ。
 #   amd64: syslinux(Legacy BIOS)と grub-efi(UEFI)の iso-hybrid
 #   arm64: grub-efi(UEFI)の iso-hybrid(arm64 の PC・仮想マシンは UEFI 起動)
 # Live(診断環境)と Debian Installer の両方の起動メニューを持つ。インストーラーは、既定では何も消さない(preseed なし)。
 set -e
 ARCH="${ARCH:-amd64}"
 [ -z "${FLAVOR:-}" ] || { echo "FLAVOR is obsolete; select module at boot" >&2; exit 1; }
-rm -f config/package-lists/lxqt.list.chroot config/package-lists/icewm.list.chroot
-rm -f config/hooks/live/0200-icewm-keys.hook.chroot
 rm -rf config/includes.chroot
-mkdir -p config/includes.chroot/usr/local/bin
-cp -R auto/survey/. config/includes.chroot/usr/local/bin/
-find config/includes.chroot/usr/local/bin -type f -exec chmod +x {} \;
 sh auto/flavor cli
-# forky は hook 内だけで有効にし、live-build の取得元には常設しない。
-mkdir -p config/hooks/live
-{
-    printf '%s\n' '#!/bin/sh' 'set -e'
-    printf 'set --'
-    while IFS= read -r package; do
-        case "$package" in
-            ''|\#*) continue ;;
-            *[!a-z0-9+.-]*) echo "invalid forky package: $package" >&2; exit 1 ;;
-        esac
-        printf ' %s' "$package"
-    done < config/forky-packages.txt
-    printf '\n'
-    cat auto/forky-hook.sh
-} > config/hooks/live/0400-forky-clonezilla.hook.chroot
-chmod +x config/hooks/live/0400-forky-clonezilla.hook.chroot
-# ネットワーク関連の既定動作は全フレーバーで共通。
-mkdir -p config/hooks/live config/includes.chroot/usr/local/bin
-cat > config/hooks/live/0100-no-modemmanager.hook.chroot <<'EOF'
-#!/bin/sh
-# 不在・削除失敗でもビルドを続ける。
-apt-get purge -y modemmanager || :
-apt-get autoremove -y || :
-EOF
+rm -f config/hooks/live/0400-forky-clonezilla.hook.chroot \
+    config/hooks/live/0100-no-modemmanager.hook.chroot
+# live-build は基本層だけを導入する。差分用の一覧は auto/flavor が展開する。
+# ネットワーク関連の既定動作は基本層で設定する。
 cat > config/hooks/live/0300-ssh-off.hook.chroot <<'EOF'
 #!/bin/sh
 # 無効化に失敗してもビルドを続ける。手動で起動できるよう mask はしない。
@@ -59,8 +34,7 @@ fi
 sudo systemctl start ssh
 ip -brief address
 EOF
-chmod +x config/hooks/live/0100-no-modemmanager.hook.chroot \
-    config/hooks/live/0300-ssh-off.hook.chroot \
+chmod +x config/hooks/live/0300-ssh-off.hook.chroot \
     config/includes.chroot/usr/local/bin/ssh-on
 # includes.chroot はフレーバーを切り替えるたびに作り直す。安全モードは共通。
 mkdir -p config/includes.chroot/etc/initramfs-tools/scripts/init-top \
@@ -91,15 +65,6 @@ for menu in config/bootloaders/grub-pc/grub.cfg config/bootloaders/syslinux_comm
     ' "$menu" > "$menu.new"
     mv "$menu.new" "$menu"
 done
-if [ "$ARCH" = amd64 ]; then
-    mkdir -p config/includes.chroot/etc/systemd/system/multi-user.target.wants
-    mkdir -p config/includes.chroot/etc/systemd/system/getty@tty1.service.d
-    printf '%s\n' '[Unit]' 'ConditionKernelCommandLine=!bootkit.survey' > config/includes.chroot/etc/systemd/system/getty@tty1.service.d/survey.conf
-    cp auto/bootkit-survey.service config/includes.chroot/etc/systemd/system/
-    cp auto/bootkit-survey-session config/includes.chroot/usr/local/bin/
-    chmod +x config/includes.chroot/usr/local/bin/bootkit-survey-session
-    ln -s ../bootkit-survey.service config/includes.chroot/etc/systemd/system/multi-user.target.wants/bootkit-survey.service
-fi
 lb config noauto \
 	--mode debian \
 	--distribution trixie \

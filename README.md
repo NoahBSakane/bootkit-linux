@@ -8,7 +8,7 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 
 ## 何が入るか
 
-- Live の診断環境: `smartmontools`・`mdadm`・`btrfs-progs`・`hdparm`・`nvme-cli`・`gddrescue`・`testdisk`・`fio`・`memtester`・`iperf3`・`restic` など。F2FS / JFS、SCSI の調査、`lsof`・`strace`・`jq`・Git・Vim も使える(`config/package-lists/diag.list.chroot`)。
+- Live の診断環境: `smartmontools`・`mdadm`・`btrfs-progs`・`hdparm`・`nvme-cli`・`gddrescue`・`testdisk`・`fio`・`memtester`・`iperf3`・`restic` など。F2FS / JFS、SCSI の調査、`lsof`・`strace`・`jq`・Git・Vim も使える(`config/layer-packages/diag.list`)。
 - 起動修復・複製・転送: `efibootmgr`・`fsarchiver`・CIFS / SSHFS / NFS・`smbclient`・`dislocker`・`chntpw`、`zerofree`、ISO / SquashFS 操作、`wget`・`lftp`・BorgBackup・GnuPG・`kexec-tools`。GRUB の修復用ツールは amd64 / arm64 ごとに同梱し、amd64 には `memtest86+` も入れる。
 - イメージの展開: 7-Zip・Zstandard・LZ4・XZ・bzip2・LZO・lzip・lrzip と、bzip2 / lzip の並列展開器。他の Clonezilla で作ったイメージの復元に使う。
 - 無線 LAN: `wpasupplicant`・`iw`・NetworkManager・`rfkill`・`wireless-tools`。
@@ -20,13 +20,13 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 
 ## mataPad (RAID 1) の導入
 
-amd64 と arm64 の `Start installer` に `mataPad (RAID 1)` がある。IceWM と Cockpit を導入し、SSH を有効にする。BIOS 起動では USB 上の設定ファイルを使って 3 台の RAID 1 を無人で構成できる。設定ファイルが無い場合と UEFI 起動時は、インストーラーの質問に答える。[USB の設定形式と導入後の構成](docs/matapad.md)を参照。
+amd64 と arm64 の `Start installer` に `mataPad (RAID 1)` がある。基本層に mataPad 用の IceWM 層と Cockpit を含む storage 層を重ね、SSH を有効にする。BIOS 起動では USB 上の設定ファイルを使って 3 台の RAID 1 を無人で構成できる。設定ファイルが無い場合と UEFI 起動時は、インストーラーの質問に答える。[USB の設定形式と導入後の構成](docs/matapad.md)を参照。
 
 ## Clonezilla・partclone の版
 
-Clonezilla と partclone は、trixie より新しい複製・復元ツールを使うため、forky から限定して入れる。Clonezilla 5.19.7・DRBL 5.11.15・partclone 0.3.49 と、追加で必要な `libntfs-3g91` だけを対象にし、それ以外は trixie のままにする。全フレーバー・amd64 / arm64 に共通で、Live の端末から `sudo clonezilla` で使える。
+Clonezilla と partclone は、trixie より新しい複製・復元ツールを使うため、forky から限定して入れる。Clonezilla 5.19.7・DRBL 5.11.15・partclone 0.3.49 と、追加で必要な `libntfs-3g91` だけを対象にし、それ以外は trixie のままにする。amd64 / arm64 の diag 層に入り、Live の端末から `sudo clonezilla` で使える。
 
-対象は `config/forky-packages.txt` で一元管理する。全構成で、ビルド中の `0400-forky-clonezilla.hook.chroot` 内だけ forky の取得元と優先度を追加し、導入後は失敗時も取得元・pin・索引を除去する。導入した版と基盤パッケージの版の不変も検査する。
+対象は `config/forky-packages.txt` で一元管理する。diag 層のビルド中に、 `0400-forky-clonezilla.hook.chroot` 内だけ forky の取得元と優先度を追加し、導入後は失敗時も取得元・pin・索引を除去する。導入した版と基盤パッケージの版の不変も検査する。
 
 live-build の `Check_package_available` は、同名パッケージの版が複数あると利用不可と判定する。そのため別スイートを常設すると、インストーラーの部品選択が壊れる。forky は APT の取得元に常設しない。
 
@@ -34,7 +34,7 @@ live-build の `Check_package_available` は、同名パッケージの版が複
 
 ## 調査スクリプト
 
-全フレーバーの `/usr/local/bin/` に、実機の診断情報を日本語で表示するコマンドを入れる。
+diag 層の `/usr/local/bin/` に実機の診断コマンドを入れる。
 
 | コマンド | 調べる内容 |
 | --- | --- |
@@ -69,11 +69,11 @@ amd64 の起動メニューにある `Hardware survey: generic, auto`、`Hardwar
 
 ## フレーバー
 
-アーキテクチャごとに1つの ISO(`bootkit-linux-amd64.iso`・`bootkit-linux-arm64.iso`)を作り、起動メニューの `module=cli`・`module=icewm`・`module=lxqt` で選ぶ。既定は IceWM。CLI の `filesystem.squashfs` に、選んだ GUI の差分層だけを重ねる。[層構成と検証条件](docs/layers.md)を参照。
+アーキテクチャごとに1つの ISO(`bootkit-linux-amd64.iso`・`bootkit-linux-arm64.iso`)を作り、起動メニューの `module=cli`・`module=icewm`・`module=lxqt` で選ぶ。既定は IceWM。基本層の `filesystem.squashfs` に diag 層を重ね、IceWM と LXQt は各 GUI 層を追加する。[層構成と検証条件](docs/layers.md)を参照。
 
-Debian Installer の `Start installer` サブメニューで、導入するフレーバーを選ぶ。CLI 基本層をコピーした直後、ユーザー作成前に選んだ GUI 層を移植するため、GUI の導入にネットワークは不要。LXQt セッションの Calamares も基本層、LXQt 層の順に展開する。QEMU(2026-10-29)では、amd64(UEFI)と arm64(UEFI)の `Start installer` による icewm・lxqt・cli の導入と、amd64 の `bootkit.flavor=` なしの導入(cli 扱い)が、ネットワークなしで完了し、再起動後に `dpkg --audit` が無出力・`apt-get check` が終了 0・選んだ GUI が起動した。実機(Ventoy からの起動)、amd64 BIOS(syslinux)での導入、Calamares、フレーバーの未知の値・層の欠落・mount 失敗の異常系は未検証で、詳しくは[QEMU の導入試験](docs/installer-verification.md)を参照。
+Debian Installer の `Start installer` で選ぶ cli・icewm・lxqt は、対応する Live と同じ構成をオフラインでコピーする。`bootkit.flavor` の指定なしでは基本層と diag 層をコピーする。LXQt の Calamares も基本層、diag 層、LXQt 層の順に展開する。
 
-層は追加・上書きだけで、削除を表す whiteout・opaque は許さず、ビルド時に検査する。d-i は `bootkit.flavor` がない場合・cli・未知の値では CLI だけを導入する。層の欠落・マウント失敗・whiteout 検出・属性の読出手段不足の場合も、理由を画面と `/var/log/syslog` に出し、CLI のまま続ける。コピー途中や属性復元の失敗では一部だけ適用される場合があるため、同じログの警告を確認する。
+各差分は追加・上書きだけで構成し、削除を表す whiteout と opaque 属性をビルド時に検査する。d-i のコピー失敗は画面と `/var/log/syslog` に理由を出す。
 
 - `cli`: コマンドラインのみ。
 - `lxqt`: LXQt と Calamares を足す。
@@ -85,7 +85,7 @@ IceWM では、携帯回線モデムを管理する ModemManager を削除する
 
 ## SSH
 
-全フレーバーで、SSH サーバーは既定では起動しない。必要なときは Live の端末で `ssh-on` を実行する。案内に従って Live ユーザー `user` のパスワードを変更すると、SSH サーバーを起動し、接続先のアドレスを表示する。root で実行した場合も `user` のパスワードを変更する。パスワードの変更に失敗した場合は起動しない。
+Live の全フレーバーで、SSH サーバーは既定では起動しない。必要なときは Live の端末で `ssh-on` を実行する。案内に従って Live ユーザー `user` のパスワードを変更すると、SSH サーバーを起動し、接続先のアドレスを表示する。root で実行した場合も `user` のパスワードを変更する。パスワードの変更に失敗した場合は起動しない。
 
 既定のパスワード `live` は公開情報であり、そのまま LAN からのログインに使わない。
 

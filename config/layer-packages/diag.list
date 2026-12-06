@@ -1,9 +1,5 @@
 # 診断・救出ツール(ディスク、RAID、ファイルシステム、ネットワーク、メモリ)
-smartmontools
-mdadm
-btrfs-progs
 xfsprogs
-e2fsprogs
 f2fs-tools
 jfsutils
 dosfstools
@@ -33,7 +29,6 @@ rsync
 curl
 wget
 smbclient
-openssh-server
 tmux
 less
 vim-tiny
@@ -99,11 +94,6 @@ netcat-openbsd
 lm-sensors
 upower
 acpi
-kmod
-util-linux
-procps
-coreutils
-sudo
 hwinfo
 f3
 stress-ng

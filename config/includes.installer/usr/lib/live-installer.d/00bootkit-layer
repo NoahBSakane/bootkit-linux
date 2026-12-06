@@ -139,15 +139,19 @@ apply_layer() (
     log 'layer applied (offline)'
 )
 case "$flavor" in
-    icewm|lxqt) apply_layer "$flavor" || : ;;
+    icewm|lxqt)
+        apply_layer diag || exit 1
+        apply_layer "$flavor" || :
+        ;;
     matapad)
         applied=${BOOTKIT_LAYER_STAMP:-/run/bootkit-matapad-layers}
         rm -f "$applied" || exit 1
-        apply_layer icewm && apply_layer storage || exit 1
+        apply_layer icewm-matapad && apply_layer storage || exit 1
         # user-setup copies the skeleton after this hook.
         profile=$target/etc/skel/.bash_profile
         profile_contents=$(sed '/exec startx/d' "$profile") || exit 1
         printf '%s\n' "$profile_contents" > "$profile" || exit 1
         printf '%s\n' installed > "$applied"
         ;;
+    *) apply_layer diag || exit 1 ;;
 esac

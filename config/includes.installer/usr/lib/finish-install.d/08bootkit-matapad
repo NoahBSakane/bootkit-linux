@@ -8,13 +8,7 @@ done
 [ "$flavor" = matapad ] || exit 0
 
 # finish-install interprets exit 10 as returning to its menu.
-work=
-finish() {
-    result=$?
-    if [ -n "$work" ]; then rm -rf "$work" || result=1; fi
-    if [ "$result" -ne 0 ]; then exit 10; fi
-}
-trap finish EXIT
+trap '[ "$?" -eq 0 ] || exit 10' EXIT
 # shellcheck source=/dev/null
 . /usr/share/debconf/confmodule
 
@@ -39,10 +33,6 @@ for account in user live; do
     fi
 done
 
-work=$(mktemp -d /target/tmp/bootkit-matapad.XXXXXX)
-cp /cdrom/bootkit-diag.list "$work/diag.list"
-cp /usr/lib/bootkit/matapad-purge "$work/purge"
-in-target sh "${work#/target}/purge" "${work#/target}"
 # Ensure host keys exist and start services from systemd at boot.
 in-target ssh-keygen -A
 in-target systemctl set-default multi-user.target

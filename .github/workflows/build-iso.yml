@@ -47,11 +47,18 @@ jobs:
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
           df -h /
 
+      - name: Get the reference configuration for package comparison
+        run: |
+          reference=2725ad82af92cc467190b60108425eb9d155195e
+          git fetch --depth=1 origin "$reference"
+          mkdir -p .layers/reference
+          git archive "$reference" | tar -x -C .layers/reference
+
       - name: Build the ISO in a Debian trixie container
         run: |
           docker run --rm --privileged --security-opt seccomp=unconfined \
             -e ARCH=${{ matrix.arch }} -e TZ=Asia/Tokyo \
-            -v "$PWD":/work -w /work debian:trixie bash -euxc '
+            -v "$PWD":/work -w /work debian:trixie bash -euxo pipefail -c '
               apt-get update
               if [ "$ARCH" = amd64 ]; then
                 EXTRA="syslinux syslinux-common isolinux grub-efi-amd64-bin grub-pc-bin"
@@ -61,8 +68,37 @@ jobs:
               apt-get install -y --no-install-recommends \
                 live-build debootstrap xorriso $EXTRA \
                 squashfs-tools attr ca-certificates git sudo dosfstools mtools cpio tzdata
+              # Build only what the reference needs to produce its package databases.
+              export LC_ALL=C
+              reference=/work/.layers/reference
+              (
+                cd "$reference"
+                ./auto/config
+                lb bootstrap
+                lb chroot
+                ./auto/layers build
+              )
+              reference_db="$reference/chroot/var/lib/dpkg"
+              cp "$reference_db/status" "$reference/cli.status"
+              for flavor in icewm lxqt; do
+                unsquashfs -cat "$reference/.layers/images/10-$flavor.squashfs" \
+                  var/lib/dpkg/status > "$reference/$flavor.status"
+              done
+              format="\${db:Status-Status} \${binary:Package}\n"
+              for flavor in cli icewm lxqt; do
+                cp "$reference/$flavor.status" "$reference_db/status"
+                dpkg-query --admindir="$reference_db" -W -f="$format" |
+                  sed -n "s/^installed //p" | sort > "$reference/$flavor.names"
+              done
+              rm -rf "$reference/chroot" "$reference/cache" "$reference/.layers"
               ./auto/config
               ./auto/build
+              for flavor in cli icewm lxqt; do
+                layer=10-$flavor
+                if [ "$flavor" = cli ]; then layer=10-diag; fi
+                cut -f1 ".layers/images/$layer.packages" > "$reference/$flavor.actual"
+                diff -u "$reference/$flavor.names" "$reference/$flavor.actual"
+              done
             '
 
       - name: Checksums

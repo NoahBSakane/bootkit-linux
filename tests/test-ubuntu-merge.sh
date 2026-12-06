@@ -14,7 +14,11 @@ export LC_ALL=C
 mkdir -p src/etc src/usr/share/fonts
 echo hello > src/etc/motd
 # 空白を含む xattr 値 (security.capability の 0x20 バイトの代理)。
-xattr -w user.note 'hello world' src/etc/motd
+if command -v xattr > /dev/null 2>&1; then
+    xattr -w user.note 'hello world' src/etc/motd
+else
+    python3 -I -c 'import os, sys; os.setxattr(sys.argv[1], "user.note", b"hello world")' src/etc/motd
+fi
 printf 'A%.0s' $(seq 1 100) > src/etc/big.bin
 ln -s ../etc/motd src/usr/link1
 ln -s /nonexistent src/usr/dangle

@@ -156,7 +156,9 @@ touch "$STORAGE/usr/bin/cockpit"
 printf 'image\n' > "$WORK/live/10-storage.squashfs"
 run 'bootkit.flavor=matapad'
 [ "$(cat "$IMAGES")" = "$(printf '%s\n' 10-icewm.squashfs 10-storage.squashfs)" ] || fail 'wrong layer order'
-[ -f "$WORK/target/usr/bin/gui" ] && [ -f "$WORK/target/usr/bin/cockpit" ] || fail 'two layers not copied'
+if [ ! -f "$WORK/target/usr/bin/gui" ] || [ ! -f "$WORK/target/usr/bin/cockpit" ]; then
+    fail 'two layers not copied'
+fi
 cmp "$STORAGE/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
 [ "$(cat "$WORK/target/etc/skel/.bash_profile")" = 'keep this line' ] || fail 'GUI starts automatically'
 [ "$(cat "$BOOTKIT_LAYER_STAMP")" = installed ] || fail 'completed copy not recorded'

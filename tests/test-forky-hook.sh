@@ -26,9 +26,11 @@ set -eu
 printf '%s\n' "$*" >> "$MOCK_ROOT/log"
 case "$1" in
     update)
-        if [ -e "$MOCK_ROOT/apt/sources.list.d/forky.list" ]; then
-            grep -Fqx 'deb http://deb.debian.org/debian forky main' "$MOCK_ROOT/apt/sources.list.d/forky.list"
-            cp "$MOCK_ROOT/apt/preferences.d/forky.pref" "$MOCK_ROOT/pins"
+        apt_dir=${APT_CONFIG%/*}
+        apt_dir=${apt_dir:-$MOCK_ROOT/apt}
+        if [ -e "$apt_dir/sources.list.d/forky.list" ]; then
+            grep -Fqx 'deb http://deb.debian.org/debian forky main' "$apt_dir/sources.list.d/forky.list"
+            cp "$apt_dir/preferences.d/forky.pref" "$MOCK_ROOT/pins"
             touch "$MOCK_ROOT/lists/deb.debian.org_debian_dists_forky_main_binary-amd64_Packages"
             touch "$MOCK_ROOT/lists/partial/deb.debian.org_debian_dists_forky_InRelease"
             [ "$MOCK_CASE" != update-fail ] || exit 7
@@ -43,6 +45,15 @@ case "$1" in
     clean) touch "$MOCK_ROOT/cleaned" ;;
     *) exit 10 ;;
 esac
+STUB
+cat > bin/apt-config <<'STUB'
+#!/bin/sh
+set -eu
+[ "$*" = 'shell source_parts Dir::Etc::sourceparts/d preference_parts Dir::Etc::preferencesparts/d' ]
+cat <<'SETTINGS'
+source_parts="${APT_CONFIG%/*}/sources.list.d/"
+preference_parts="${APT_CONFIG%/*}/preferences.d/"
+SETTINGS
 STUB
 cat > bin/dpkg-query <<'STUB'
 #!/bin/sh
@@ -68,20 +79,24 @@ printf '%s\n' "$2:" '  Installed: 2' '  Candidate: 2' '  Version table:' \
     ' *** 1 500' '        500 http://deb.debian.org/debian trixie/main amd64 Packages' \
     '        100 /var/lib/dpkg/status'
 STUB
-chmod +x bin/apt-get bin/dpkg-query bin/apt-cache
+chmod +x bin/apt-get bin/apt-config bin/dpkg-query bin/apt-cache
 MOCK_ROOT=$WORK
 export MOCK_ROOT
-for MOCK_CASE in success unchanged base-changed update-fail install-fail policy-fail cleanup-fail; do
+for MOCK_CASE in success layer-apt unchanged base-changed update-fail install-fail policy-fail cleanup-fail; do
     export MOCK_CASE
+    APT_CONFIG=
+    if [ "$MOCK_CASE" = layer-apt ]; then
+        APT_CONFIG=$WORK/run/bootkit-layer-apt/apt.conf
+    fi
+    export APT_CONFIG
     rm -f installed cleaned log pins
     mkdir -p lists/partial
     if sh hook.sh > output.log 2>&1; then
-        [ "$MOCK_CASE" = success ] || fail "$MOCK_CASE が成功した"
+        case "$MOCK_CASE" in success|layer-apt) ;; *) fail "$MOCK_CASE が成功した" ;; esac
     else
-        [ "$MOCK_CASE" != success ] || { cat output.log; fail '正常更新が失敗した'; }
+        case "$MOCK_CASE" in success|layer-apt) cat output.log; fail '正常更新が失敗した' ;; esac
     fi
-    [ ! -e apt/sources.list.d/forky.list ] || fail "$MOCK_CASE: source が残った"
-    [ ! -e apt/preferences.d/forky.pref ] || fail "$MOCK_CASE: pin が残った"
+    [ -z "$(find apt run -type f -print 2>/dev/null)" ] || fail "$MOCK_CASE: source または pin が残った"
     [ -z "$(find lists -type f -print)" ] || fail "$MOCK_CASE: forky 索引が残った"
     [ -e cleaned ] || fail "$MOCK_CASE: clean が実行されなかった"
     tail -n 2 log > actual-cleanup

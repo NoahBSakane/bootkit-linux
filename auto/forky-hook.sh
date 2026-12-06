@@ -2,8 +2,14 @@
 # shellcheck shell=sh
 set -e
 [ "$#" -gt 0 ] || { echo 'forky package list is empty' >&2; exit 1; }
-source_file="/etc/apt/sources.list.d/forky.list"
-pin_file="/etc/apt/preferences.d/forky.pref"
+source_parts=/etc/apt/sources.list.d
+preference_parts=/etc/apt/preferences.d
+if [ -n "${APT_CONFIG:-}" ]; then
+    apt_paths=$(apt-config shell source_parts Dir::Etc::sourceparts/d preference_parts Dir::Etc::preferencesparts/d)
+    eval "$apt_paths"
+fi
+source_file="${source_parts%/}/forky.list"
+pin_file="${preference_parts%/}/forky.pref"
 cleanup() {
     status=$?
     trap - 0 HUP INT TERM
@@ -20,7 +26,7 @@ trap 'exit 1' HUP INT TERM
 protected='libc6 libc-bin libsystemd0 libudev1 systemd udev apt dpkg'
 # shellcheck disable=SC2086
 before=$(dpkg-query -W -f='${binary:Package} ${Version}\n' $protected)
-mkdir -p "/etc/apt/sources.list.d" "/etc/apt/preferences.d"
+mkdir -p "$source_parts" "$preference_parts"
 printf '%s\n' 'deb http://deb.debian.org/debian forky main' > "$source_file"
 {
     printf '%s\n' 'Package: *' 'Pin: release n=forky' 'Pin-Priority: 100' ''

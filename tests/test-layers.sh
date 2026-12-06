@@ -48,8 +48,24 @@ mkdir -p "$WORK/build/auto" "$WORK/bin"
 cp "$HERE/auto/build" "$WORK/build/auto/"
 cat > "$WORK/bin/lb" <<'STUB'
 #!/bin/sh
+set -e
 printf '%s\n' "$*" >> "$STAGES"
 [ "$1" != "${FAIL_STAGE:-}" ]
+case "$1" in
+    chroot)
+        mkdir -p chroot/etc/apt/sources.list.d
+        cp "$FIXTURES/sources.list" chroot/etc/apt/
+        cp "$FIXTURES/security.sources" chroot/etc/apt/sources.list.d/
+        ;;
+    installer)
+        printf '%s\n' 'deb file:/run/live/medium trixie main' > chroot/etc/apt/sources.list
+        rm -f chroot/etc/apt/sources.list.d/security.sources
+        ;;
+    binary)
+        cmp "$FIXTURES/sources.list" .layers/apt-sources/sources.list
+        cmp "$FIXTURES/security.sources" .layers/apt-sources/sources.list.d/security.sources
+        ;;
+esac
 STUB
 cat > "$WORK/build/auto/layers" <<'STUB'
 #!/bin/sh
@@ -57,6 +73,11 @@ printf '%s\n' layers >> "$STAGES"
 STUB
 chmod +x "$WORK/bin/lb" "$WORK/build/auto/layers"
 STAGES=$WORK/stages; export STAGES
+FIXTURES=$WORK; export FIXTURES
+printf '%s\n' 'deb https://mirror.example/debian trixie main contrib non-free-firmware' \
+    'deb https://mirror.example/debian trixie-updates main' > "$FIXTURES/sources.list"
+printf '%s\n' 'Types: deb' 'URIs: https://security.example/debian' 'Suites: trixie-security' \
+    'Components: main' 'Signed-By: /usr/share/keyrings/debian-archive-keyring.gpg' > "$FIXTURES/security.sources"
 (cd "$WORK/build" && PATH="$WORK/bin:$PATH" bash auto/build)
 printf '%s\n' bootstrap chroot installer binary source > "$WORK/expected"
 cmp "$STAGES" "$WORK/expected"

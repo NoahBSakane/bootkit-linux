@@ -63,19 +63,36 @@ inventory() {
     chroot "$1" dpkg-query -W -f='${db:Status-Status} ${binary:Package}\t${Version}\n' |
         sed -n 's/^installed //p' | LC_ALL=C sort
 }
+setup_layer_apt() {
+    local apt_dir=/run/bootkit-layer-apt
+    cp -a "$root/.layers/apt-sources" "$merged$apt_dir"
+    mkdir -p "$merged$apt_dir/preferences.d"
+    if [ -d "$merged/etc/apt/preferences.d" ]; then
+        cp -a "$merged/etc/apt/preferences.d/." "$merged$apt_dir/preferences.d/"
+    fi
+    # APT_CONFIG also reaches apt-get and apt-cache inside the forky hook.
+    cat > "$merged$apt_dir/apt.conf" <<EOF
+Dir::Etc::sourcelist "$apt_dir/sources.list";
+Dir::Etc::sourceparts "$apt_dir/sources.list.d";
+Dir::Etc::preferencesparts "$apt_dir/preferences.d";
+EOF
+    apt_env=("APT_CONFIG=$apt_dir/apt.conf")
+}
 check_packages() {
     local audit
-    audit=$(chroot "$1" dpkg --audit) || return
+    local target=$1
+    shift
+    audit=$(chroot "$target" dpkg --audit) || return
     if [ -n "$audit" ]; then
         printf '%s\n' "$audit" >&2
         return 1
     fi
-    chroot "$1" apt-get check
+    chroot "$target" /usr/bin/env "$@" apt-get check
 }
 build_layer() {
     local layer=$1 name=$2 dir merged lower parents parent_mounts
     local list
-    local -a packages options=(--install-recommends)
+    local -a packages options=(--install-recommends) apt_env=()
     shift 2
     dir=$scratch/$name
     merged=$dir/merged
@@ -98,6 +115,9 @@ build_layer() {
     mount_at "$merged/sys" --rbind /sys
     mount --make-rslave "$merged/sys"
     mount_at "$merged/run" -t tmpfs tmpfs
+    if [ -d "$root/.layers/apt-sources" ]; then
+        setup_layer_apt
+    fi
     rm -f "$merged/etc/resolv.conf" "$merged/usr/sbin/policy-rc.d"
     cp /etc/resolv.conf "$merged/etc/resolv.conf"
     printf '#!/bin/sh\nexit 101\n' > "$merged/usr/sbin/policy-rc.d"
@@ -115,19 +135,19 @@ build_layer() {
         esac
     fi
     mapfile -t packages < "$list"
-    chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive apt-get update
-    chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive \
+    chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive apt-get update
+    chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
         apt-get install -y --no-remove "${options[@]}" "${packages[@]}"
     if [ "$layer" != storage ]; then
         cp -a "$dir/config/includes.chroot/." "$merged/"
     fi
     # Keep the ordinary GUI package selection and its existing ModemManager policy.
     case "$name" in
-        10-icewm|10-lxqt) chroot "$merged" apt-get purge -y modemmanager ;;
+        10-icewm|10-lxqt) chroot "$merged" /usr/bin/env "${apt_env[@]}" apt-get purge -y modemmanager ;;
     esac
     case "$layer" in
         diag)
-            chroot "$merged" /usr/bin/env DEBIAN_FRONTEND=noninteractive /bin/sh \
+            chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive /bin/sh \
                 < "$dir/config/hooks/live/0400-forky-clonezilla.hook.chroot"
             ;;
         icewm)
@@ -165,7 +185,12 @@ build_layer() {
 }
 check_view() {
     local flavor=$1 expected=$2 executable package
-    check_packages "$merged"
+    local -a apt_env=()
+    if [ -d "$root/.layers/apt-sources" ]; then
+        mount_at "$merged/run" -t tmpfs tmpfs
+        setup_layer_apt
+    fi
+    check_packages "$merged" "${apt_env[@]}"
     inventory "$merged" > "$dir/actual.packages"
     diff -u "$images/$expected.packages" "$dir/actual.packages"
     for executable in icewm startlxqt; do

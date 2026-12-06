@@ -8,9 +8,23 @@ stage() {
     echo "END: $* ($((SECONDS - started)) seconds)"
     df -h .
 }
+save_layer_apt_sources() {
+    local snapshot=.layers/apt-sources
+    rm -rf "$snapshot"
+    mkdir -p "$snapshot/sources.list.d"
+    if [ -f chroot/etc/apt/sources.list ]; then
+        cp -p chroot/etc/apt/sources.list "$snapshot/"
+    else
+        touch "$snapshot/sources.list"
+    fi
+    if [ -d chroot/etc/apt/sources.list.d ]; then
+        cp -a chroot/etc/apt/sources.list.d/. "$snapshot/sources.list.d/"
+    fi
+}
 {
     stage lb bootstrap "$@"
     stage lb chroot "$@"
+    save_layer_apt_sources
     stage lb installer "$@"
     stage lb binary "$@"
     stage lb source "$@"

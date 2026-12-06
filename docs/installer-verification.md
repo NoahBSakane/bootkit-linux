@@ -12,15 +12,15 @@ amd64 BIOS、amd64 UEFI、arm64 UEFI のそれぞれで、icewm・lxqt・cli の
 2. `Start installer` から検査対象の `Start installer (<flavor>)` を選び、カーネル行に対応する `bootkit.flavor=` があることを確認する。
 3. d-i の shell で `/proc/cmdline` と `/usr/lib/live-installer.d/00bootkit-layer` の存在・実行権を確認する。getfattr/setfattr、tar、squashfs mount の利用可否も記録する。
 4. 空の試験ディスクだけを対象に、区画・ユーザー・bootloader を設定して完了する。GUI の層移植がオフラインで可能なことを確かめる回は、ネットワークアダプターを付けず、ネットワークミラーを使わない。通常の d-i が追加取得を要求する場合は、それと層移植を分けて記録する。
-5. `/var/log/syslog` の `bootkit-layer:` に、フレーバー・サイズ・秒数・`layer applied (offline)` があることを確認する。cli では層を移植しない。導入後に調べられるよう installer のログを保存する。
+5. `/var/log/syslog` の `bootkit-layer:` に、フレーバー・サイズ・秒数・`layer applied (offline)` があることを確認する。cli では diag 層、icewm と lxqt では diag 層と選んだ GUI 層を順にコピーする。導入後に調べられるよう installer のログを保存する。
 6. ISO を外してディスクから再起動し、作成したユーザーでログインする。root で `dpkg --audit` が無出力、`apt-get check` が終了コード0になることを確認する。
 7. icewm は IceWM セッション、lxqt は LXQt セッションを起動し、端末を開く。cli は GUI が入っていないことを確認する。hostname・locale・fstab、再生成した initrd と bootloader、ユーザーと権限も確認する。
 
 ## Calamares と異常系
 
-LXQt の Live セッションから、同じ隔離条件で Calamares を起動する。`/etc/calamares/modules/unpackfs.conf` の2 entry とログの展開順(基本 → LXQt)を確認する。導入後は上と同じ再起動・dpkg・apt・GUI の確認を行う。
+LXQt の Live セッションから、同じ隔離条件で Calamares を起動する。`/etc/calamares/modules/unpackfs.conf` の3エントリーとログの展開順(基本 → diag → LXQt)を確認する。導入後は上と同じ再起動・dpkg・apt・GUI の確認を行う。
 
-d-i は別の空ディスクで、引数なし、cli、未知の値、および媒体の層がない条件も試す。引数を外す試験以外では installer のほかの引数を保つ。層欠落・mount 失敗は理由を表示して CLI のまま継続することを確認する。whiteout/opaque は ISO ビルド時に拒否されるため、実インストール試験用の通常 ISO に混入させない。
+d-i は別の空ディスクで、引数なし、cli、未知の値では基本層と diag 層を順にコピーすることを確認する。引数を外す試験以外では installer のほかの引数を保つ。層の欠落やマウント失敗時は理由を表示し、終了コード 0 で継続することを確認する。diag 層で失敗した場合は GUI 層のコピーを省く。whiteout/opaque は ISO ビルド時に拒否されるため、実インストール試験用の通常 ISO に混入させない。
 
 結果には ISO の SHA-256、コミット、QEMU の版・アーキテクチャ・firmware、選択フレーバー、各コマンドの出力と終了コード、GUI の結果、未完了の段階を記録する。コピー・属性復元に失敗したログがあれば、成功扱いにしない。
 

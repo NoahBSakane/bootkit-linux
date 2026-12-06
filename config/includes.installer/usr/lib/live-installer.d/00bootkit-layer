@@ -71,7 +71,7 @@ apply_layer() (
     cd "$work/layer" || exit 1
     if ! find . \( -path ./boot -o -path ./etc/fstab -o -path ./etc/crypttab \
         -o -path ./etc/default/locale -o -path ./var/cache/apt \
-        -o -path ./var/lib/apt/lists -o -path ./var/log \) -prune -o \
+        -o -path ./var/lib/apt/lists \) -prune -o \
         -exec getfattr --dump --no-dereference --match=- {} + > "$work/attrs"; then
         log 'WARNING: cannot read xattrs; keeping CLI'; exit 1
     fi
@@ -86,7 +86,7 @@ apply_layer() (
         -o -path ./var/cache -o -path ./var/lib -o -path ./var/lib/apt \) -o \
         \( -path ./boot -o -path ./etc/fstab -o -path ./etc/crypttab \
         -o -path ./etc/default/locale -o -path ./var/cache/apt \
-        -o -path ./var/lib/apt/lists -o -path ./var/log \) -prune -o -print -prune \
+        -o -path ./var/lib/apt/lists \) -prune -o -print -prune \
         > "$work/roots"; then
         log 'WARNING: cannot enumerate layer; keeping CLI'; exit 1
     fi
@@ -140,8 +140,7 @@ apply_layer() (
 )
 case "$flavor" in
     icewm|lxqt)
-        apply_layer diag || exit 1
-        apply_layer "$flavor" || :
+        apply_layer diag && apply_layer "$flavor" || :
         ;;
     matapad)
         applied=${BOOTKIT_LAYER_STAMP:-/run/bootkit-matapad-layers}
@@ -153,5 +152,5 @@ case "$flavor" in
         printf '%s\n' "$profile_contents" > "$profile" || exit 1
         printf '%s\n' installed > "$applied"
         ;;
-    *) apply_layer diag || exit 1 ;;
+    *) apply_layer diag || : ;;
 esac

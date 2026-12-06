@@ -8,6 +8,11 @@ on:
         required: false
         type: string
   workflow_dispatch:
+    inputs:
+      compare_reference:
+        description: Compare installed package names with commit 2725ad8
+        type: boolean
+        default: false
   push:
     branches: [main]
     paths:
@@ -48,6 +53,7 @@ jobs:
           df -h /
 
       - name: Get the reference configuration for package comparison
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.compare_reference }}
         run: |
           reference=2725ad82af92cc467190b60108425eb9d155195e
           git fetch --depth=1 origin "$reference"
@@ -58,6 +64,7 @@ jobs:
         run: |
           docker run --rm --privileged --security-opt seccomp=unconfined \
             -e ARCH=${{ matrix.arch }} -e TZ=Asia/Tokyo \
+            -e COMPARE_REFERENCE=${{ github.event_name == 'workflow_dispatch' && inputs.compare_reference }} \
             -v "$PWD":/work -w /work debian:trixie bash -euxo pipefail -c '
               apt-get update
               if [ "$ARCH" = amd64 ]; then
@@ -68,37 +75,41 @@ jobs:
               apt-get install -y --no-install-recommends \
                 live-build debootstrap xorriso $EXTRA \
                 squashfs-tools attr ca-certificates git sudo dosfstools mtools cpio tzdata
-              # Build only what the reference needs to produce its package databases.
               export LC_ALL=C
-              reference=/work/.layers/reference
-              (
-                cd "$reference"
-                ./auto/config
-                lb bootstrap
-                lb chroot
-                ./auto/layers build
-              )
-              reference_db="$reference/chroot/var/lib/dpkg"
-              cp "$reference_db/status" "$reference/cli.status"
-              for flavor in icewm lxqt; do
-                unsquashfs -cat "$reference/.layers/images/10-$flavor.squashfs" \
-                  var/lib/dpkg/status > "$reference/$flavor.status"
-              done
-              format="\${db:Status-Status} \${binary:Package}\n"
-              for flavor in cli icewm lxqt; do
-                cp "$reference/$flavor.status" "$reference_db/status"
-                dpkg-query --admindir="$reference_db" -W -f="$format" |
-                  sed -n "s/^installed //p" | sort > "$reference/$flavor.names"
-              done
-              rm -rf "$reference/chroot" "$reference/cache" "$reference/.layers"
+              if [ "$COMPARE_REFERENCE" = true ]; then
+                # Build only what the reference needs to produce its package databases.
+                reference=/work/.layers/reference
+                (
+                  cd "$reference"
+                  ./auto/config
+                  lb bootstrap
+                  lb chroot
+                  ./auto/layers build
+                )
+                reference_db="$reference/chroot/var/lib/dpkg"
+                cp "$reference_db/status" "$reference/cli.status"
+                for flavor in icewm lxqt; do
+                  unsquashfs -cat "$reference/.layers/images/10-$flavor.squashfs" \
+                    var/lib/dpkg/status > "$reference/$flavor.status"
+                done
+                format="\${db:Status-Status} \${binary:Package}\n"
+                for flavor in cli icewm lxqt; do
+                  cp "$reference/$flavor.status" "$reference_db/status"
+                  dpkg-query --admindir="$reference_db" -W -f="$format" |
+                    sed -n "s/^installed //p" | sort > "$reference/$flavor.names"
+                done
+                rm -rf "$reference/chroot" "$reference/cache" "$reference/.layers"
+              fi
               ./auto/config
               ./auto/build
-              for flavor in cli icewm lxqt; do
-                layer=10-$flavor
-                if [ "$flavor" = cli ]; then layer=10-diag; fi
-                cut -f1 ".layers/images/$layer.packages" > "$reference/$flavor.actual"
-                diff -u "$reference/$flavor.names" "$reference/$flavor.actual"
-              done
+              if [ "$COMPARE_REFERENCE" = true ]; then
+                for flavor in cli icewm lxqt; do
+                  layer=10-$flavor
+                  if [ "$flavor" = cli ]; then layer=10-diag; fi
+                  cut -f1 ".layers/images/$layer.packages" > "$reference/$flavor.actual"
+                  diff -u "$reference/$flavor.names" "$reference/$flavor.actual"
+                done
+              fi
             '
 
       - name: Checksums

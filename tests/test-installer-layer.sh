@@ -10,13 +10,14 @@ mkdir -p "$WORK/bin" "$WORK/source" "$WORK/target" "$WORK/live" "$WORK/tmp" "$WO
 cat > "$WORK/bin/mount" <<'STUB'
 #!/bin/sh
 [ "$1 $2 $3 $4" = '-t squashfs -o loop,ro' ] || exit 1
-case "$5" in
-    */10-diag.squashfs) SOURCE=$DIAG ;;
-    */10-storage.squashfs) SOURCE=$STORAGE ;;
-    *) [ "${MOUNT_FAIL:-0}" = 0 ] || exit 1 ;;
+image=${5##*/}
+printf '%s\n' "$image" >> "$IMAGES"
+[ "${MOUNT_FAIL:-}" != "$image" ] || exit 1
+case "$image" in
+    10-diag.squashfs) SOURCE=$DIAG ;;
+    10-storage.squashfs) SOURCE=$STORAGE ;;
 esac
 printf 'mount\n' >> "$CALLS"
-printf '%s\n' "${5##*/}" >> "$IMAGES"
 (cd "$SOURCE" && tar cf - .) | (cd "$6" && tar xf -)
 STUB
 cat > "$WORK/bin/umount" <<'STUB'
@@ -83,7 +84,7 @@ BOOTKIT_CMDLINE=$WORK/cmdline BOOTKIT_MEDIUM=$WORK/live BOOTKIT_TARGET=$WORK/tar
 BOOTKIT_TMPDIR=$WORK/tmp BOOTKIT_SYSLOG=$WORK/syslog BOOTKIT_NO_TTY=1
 export PATH SOURCE DIAG STORAGE CALLS IMAGES BOOTKIT_LAYER_STAMP BOOTKIT_CMDLINE BOOTKIT_MEDIUM BOOTKIT_TARGET BOOTKIT_TMPDIR BOOTKIT_SYSLOG BOOTKIT_NO_TTY
 fail() { echo "FAIL: $*" >&2; cat "$WORK/output" >&2; cat "$CALLS" >&2; exit 1; }
-for path in boot/kernel etc/fstab etc/crypttab etc/default/locale var/cache/apt/pkg var/lib/apt/lists/pkg var/log/apt/history usr/bin/gui; do
+for path in boot/kernel etc/fstab etc/crypttab etc/default/locale var/cache/apt/pkg var/lib/apt/lists/pkg usr/bin/gui; do
     mkdir -p "$SOURCE/$(dirname "$path")"
     printf 'layer\n' > "$SOURCE/$path"
 done
@@ -102,12 +103,14 @@ run() {
     [ -z "$(ls -A "$WORK/tmp")" ] || fail 'workspace/mount not cleaned'
 }
 mkdir -p "$DIAG/usr/bin" "$DIAG/var/lib/dpkg" "$WORK/target/var/lib/dpkg"
+mkdir -p "$DIAG/var/log/sysstat"
 printf '%s\n' base diag > "$DIAG/var/lib/dpkg/status"
 touch "$DIAG/usr/bin/diagnostic"
 for cmdline in 'boot=live' '' 'bootkit.flavor=cli' 'bootkit.flavor=unknown' 'xbootkit.flavor=icewm'; do
     run "$cmdline"
     [ "$(cat "$IMAGES")" = '10-diag.squashfs' ] || fail "unexpected layer for $cmdline"
     [ -f "$WORK/target/usr/bin/diagnostic" ] || fail 'diagnostic layer not copied'
+    [ -d "$WORK/target/var/log/sysstat" ] || fail 'package log directory not copied'
     cmp "$DIAG/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
 done
 for flavor in icewm lxqt; do
@@ -138,7 +141,7 @@ PYTHON
     for path in etc/fstab etc/crypttab etc/default/locale; do
         [ "$(cat "$WORK/target/$path")" = installer ] || fail "excluded $path overwritten"
     done
-    for path in boot/kernel var/cache/apt/pkg var/lib/apt/lists/pkg var/log/apt/history; do
+    for path in boot/kernel var/cache/apt/pkg var/lib/apt/lists/pkg; do
         [ ! -e "$WORK/target/$path" ] || fail "excluded $path copied"
     done
     [ "$(cat "$CALLS")" = "$(printf 'mount\nattrs\numount\nmount\nattrs\numount')" ] || fail 'mount/attrs/cleanup missing'
@@ -150,9 +153,14 @@ run 'bootkit.flavor=icewm'
 grep -q 'layer missing; keeping CLI' "$WORK/output" || fail 'missing layer warning absent'
 [ "$(cat "$IMAGES")" = "10-diag.squashfs" ] || fail 'missing layer mounted'
 mv "$WORK/live/saved" "$WORK/live/10-icewm.squashfs"
-MOUNT_FAIL=1; export MOUNT_FAIL
+MOUNT_FAIL=10-icewm.squashfs; export MOUNT_FAIL
 run 'bootkit.flavor=icewm'
 grep -q 'mount failed; keeping CLI' "$WORK/output" || fail 'mount failure warning absent'
+MOUNT_FAIL=10-diag.squashfs
+run 'bootkit.flavor=icewm'
+grep -q 'flavor=diag .*mount failed; keeping CLI' "$WORK/output" || fail 'diag mount failure warning absent'
+[ "$(cat "$IMAGES")" = '10-diag.squashfs' ] || fail 'GUI mount attempted after diag mount failure'
+[ ! -e "$WORK/target/usr/bin/gui" ] || fail 'GUI copied after diag mount failure'
 unset MOUNT_FAIL
 for condition in WHITEOUT OPAQUE; do
     export "$condition=1"

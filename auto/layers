@@ -152,7 +152,10 @@ build_layer() {
     # Discard the temporary upper entries and leave the lower copies visible.
     rm -f "$dir/upper/etc/resolv.conf" "$dir/upper/usr/sbin/policy-rc.d"
     rm -rf "$dir/upper/boot" "$dir/upper/var/cache/apt" \
-        "$dir/upper/var/lib/apt/lists" "$dir/upper/var/log"
+        "$dir/upper/var/lib/apt/lists"
+    if [ -d "$dir/upper/var/log" ] || [ -L "$dir/upper/var/log" ]; then
+        find "$dir/upper/var/log" \( -type f -o -type l \) -delete
+    fi
     sh auto/strip-new-opaque "$parents" "$dir/upper"
     sh auto/assert-additive "$dir/upper"
     pack "$dir/upper" "$images/$name.squashfs"

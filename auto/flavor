@@ -169,8 +169,8 @@ EOF
 		# shellcheck disable=SC2016
 		printf '%s\n' \
 			'[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"' \
-			'# Live の tty1 で X を起動する。起動オプション nox で抑止できる。' \
-			'if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && grep -qw boot=live /proc/cmdline && ! grep -qw nox /proc/cmdline; then exec startx; fi' \
+			'# tty1 の自動ログイン後に X を起動する。起動オプションに nox があるときは、CLI のまま(あとで startx で起動できる)。' \
+			'if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && ! grep -qw nox /proc/cmdline; then exec startx; fi' \
 			> config/includes.chroot/etc/skel/.bash_profile
 		;;
 	*) echo "unsupported FLAVOR: $FLAVOR" >&2; exit 1 ;;

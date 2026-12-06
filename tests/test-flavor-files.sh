@@ -48,7 +48,11 @@ check_icewm() {
         fcitx5-frontend-gtk3 fcitx5-frontend-qt5 im-config fonts-noto-cjk; do
         contains "$packages" "$package"
     done
-    grep -Fq 'grep -qw boot=live /proc/cmdline' config/includes.chroot/etc/skel/.bash_profile
+    grep -Fxq '# tty1 の自動ログイン後に X を起動する。起動オプションに nox があるときは、CLI のまま(あとで startx で起動できる)。' \
+        config/includes.chroot/etc/skel/.bash_profile
+    # shellcheck disable=SC2016
+    grep -Fxq 'if [ -z "$DISPLAY" ] && [ "$(tty)" = /dev/tty1 ] && ! grep -qw nox /proc/cmdline; then exec startx; fi' \
+        config/includes.chroot/etc/skel/.bash_profile
     contains config/includes.chroot/etc/skel/.config/autostart/org.fcitx.Fcitx5.desktop 'Hidden=true'
     contains config/includes.chroot/etc/skel/.xinitrc \
         'export GTK_IM_MODULE=fcitx QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx'

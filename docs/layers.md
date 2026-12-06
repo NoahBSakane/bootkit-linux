@@ -15,25 +15,25 @@ amd64 と arm64 に各1つの ISO を作る。すべての起動・導入構成�
 
 `auto/layers` は実際に重ねる下位層を overlayfs の lowerdir にしてパッケージを導入し、upperdir を xattr 付きの SquashFS に圧縮する。各層の dpkg の `status` は、下位層も含めた構成全体の台帳になる。dpkg のパッケージ情報と APT の状態の差分も同じ層に入る。IceWM は diag の上に構築する通常用と、基本層に直接載せる mataPad 用を使い分ける。
 
-ビルド中は `/dev`・`/proc`・`/sys`・`/run` を別にマウントし、サービスの自動起動を抑止する。APT キャッシュ・索引・ログは差分から外し、カーネルと initrd は基本層のものを使う。
+ビルド中は `/dev`・`/proc`・`/sys`・`/run` を別にマウントし、サービスの自動起動を抑止する。APT キャッシュ・索引は差分から外す。`/var/log` 配下はファイルとシンボリックリンクを除き、ディレクトリを残す。カーネルと initrd は基本層のものを使う。
 
 ## 起動とインストール
 
 Live は `module=cli`・`module=icewm`・`module=lxqt` で `/live/<名前>.module` を選ぶ。各ファイルには下位から重ねる順にイメージを書く。既定・toram・safe・survey・fail-safe は IceWM を選ぶ。
 
-d-i の live-installer は `/cdrom/live/filesystem.squashfs` をコピーする。`00bootkit-layer` はユーザー作成より前に、通常導入では diag と選択した GUI をコピーする。`bootkit.flavor` の指定なし・cli・未知の値では diag までコピーする。mataPad では専用の IceWM 層と storage 層を順にコピーする。[mataPad の導入先](matapad.md)を参照。
+d-i の live-installer は `/cdrom/live/filesystem.squashfs` をコピーする。`00bootkit-layer` は live-installer 58 の基本コピーの後、network・openssh-server・ssl-cert・initramfs-tools の各 hook とユーザー作成より前に実行する。通常導入では diag と選択した GUI をコピーする。`bootkit.flavor` の指定なし・cli・未知の値では diag までコピーする。mataPad では専用の IceWM 層と storage 層を順にコピーする。[mataPad の導入先](matapad.md)を参照。
 
 `config/includes.installer/usr/lib/live-installer.d/00bootkit-layer` は、live-build の `Repack_initrd` が includes の内容を `cpio -pumd0` で initrd のルートへ追加する経路で収録する。対象のパスと実行権を保つ。基本コピーと同じ POSIX sh・tar と、`attr-udeb` 依存の getfattr/setfattr を使い、hardlink・symlink・mode・所有者と、ACL/capabilities を含む xattr を移す。udeb では tar の除外オプション・stat・mkfifo が無効なため、find で除外済みの非重複ルート一覧を作り、tar の1回の呼出に渡す。デバイス番号は ls -ln で調べ、FIFO は mknod の p 型で作る。一覧から外した祖先ディレクトリの mode と所有者も明示的に復元する。tar は FIFO を介し、作成側・展開側の終了状態を両方確認する。展開用の巨大な tar を RAM に保存しない。
 
-除外するのは `/boot`・`/etc/fstab`・`/etc/crypttab`・`/etc/default/locale`・`/var/cache/apt`・`/var/lib/apt/lists`・`/var/log`。installer の対象ディスク構成・ロケールと、その後の kernel/initrd の生成を守る。xattr の移植からも同じパスを除く。コピー前に文字デバイス 0/0 と overlay の opaque/whiteout 属性を拒否する。ビルド時も、除外するキャッシュ等の upper エントリーを除去してから `auto/assert-additive` で検査し、圧縮後の再マウントでも検査する。削除を必要とする GUI パッケージ変更は、この方式ではビルド失敗になる。
+除外するのは `/boot`・`/etc/fstab`・`/etc/crypttab`・`/etc/default/locale`・`/var/cache/apt`・`/var/lib/apt/lists`。installer の対象ディスク構成・ロケールと、その後の kernel/initrd の生成を守る。導入先の `/boot` は後続の initramfs-tools の hook で再生成する。xattr の移植からも同じパスを除く。コピー前に文字デバイス 0/0 と overlay の opaque/whiteout 属性を拒否する。ビルド時も、除外するキャッシュ等の upper エントリーを除去してから `auto/assert-additive` で検査し、圧縮後の再マウントでも検査する。削除を必要とする GUI パッケージ変更は、この方式ではビルド失敗になる。
 
-GUI 層のコピー前に層の欠落・マウント失敗・属性取得失敗を検出した場合は、通常導入を CLI 構成で継続する。diag 層と mataPad の差分層はコピーの失敗を終了コードに反映し、mataPad の完了処理は両層のコピー成功を確認する。コピーを開始した後に失敗した場合は、一部が適用された可能性をログに記録する。
+通常導入は層のコピーに失敗しても終了コード 0 で継続する。diag 層で失敗した場合は GUI 層のコピーを省く。mataPad の完了処理は両層のコピー成功を確認し、失敗を終了コードに反映する。コピーを開始した後に失敗した場合は、一部が適用された可能性をログに記録する。
 
-LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本層・diag 層・LXQt 層の順に展開する。後ろの2層は d-i と同じパスを除外する。
+LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本層・diag 層・LXQt 層の順に展開する。後ろの2層は d-i の除外パスに加えて `/var/log` も除外する。
 
 ## 検証
 
-`make test` は module の名前・順序、ブート設定、導入フックのコピー順と属性の引き継ぎを検査する。ISO のビルドでは Live の各構成を実イメージで再構成し、通常導入・フレーバー指定なし・mataPad も導入フックで別々に再現する。各構成で dpkg の登録一覧、`dpkg --audit` の無出力、`apt-get check` の終了コード 0 を検査する。CI では通常構成の登録パッケージ名を基準コミット `2725ad8` の同じアーキテクチャでのビルドと照合する。
+`make test` は module の名前・順序、ブート設定、導入フックのコピー順と属性の引き継ぎを検査する。ISO のビルドでは Live の各構成を実イメージで再構成し、通常導入・フレーバー指定なし・mataPad も導入フックで別々に再現する。各構成で dpkg の登録一覧、`dpkg --audit` の無出力、`apt-get check` の終了コード 0 を検査する。CI を手動で実行して `compare_reference` を有効にした場合は、通常構成の登録パッケージ名を基準コミット `2725ad8` の同じアーキテクチャでのビルドと照合する。
 
 ## 確認した一次ソース
 

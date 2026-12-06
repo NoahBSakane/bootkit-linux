@@ -25,7 +25,7 @@ ln -s /nonexistent src/usr/dangle
 touch src/usr/share/fonts/a
 mkdir -p "src/sp ace"
 echo "sp ace" > "src/sp ace/f ile.txt"
-mksquashfs src o1.squashfs -comp xz -b 131072 -no-progress > /dev/null
+mksquashfs src o1.squashfs -comp xz -b 131072 -all-root -no-progress > /dev/null
 
 # 2. 棚卸し→疑似→再構成→再棚卸しでビューが一致すること。
 mkdir -p st1

@@ -4,3 +4,6 @@ set -eu
 cp ../.layers/images/*.squashfs ../.layers/images/*.module live/
 cp ../.layers/images/*.packages live/
 ../auto/layers check "$PWD/live"
+cp ../config/includes.installer/preseed-matapad.cfg .
+cp ../examples/preseed-matapad-raid1.cfg .
+cp ../config/package-lists/diag.list.chroot bootkit-diag.list

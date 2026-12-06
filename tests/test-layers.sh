@@ -11,8 +11,16 @@ if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$HERE/auto/build" "$HERE/auto/layers" "$HERE/auto/modules" "$HERE/auto/flavor"
 fi
 sh "$HERE/auto/modules" generate "$WORK/live"
-for image in filesystem 10-icewm 10-lxqt; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
+for image in filesystem 10-icewm 10-lxqt 10-storage; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
 sh "$HERE/auto/modules" check "$WORK/live"
+[ "$(find "$WORK/live" -name '*.module' -exec basename {} \; | sort)" = "$(printf '%s\n' cli.module icewm.module lxqt.module)" ]
+for flavor in cli icewm lxqt; do
+    {
+        printf '%s\n' filesystem.squashfs
+        [ "$flavor" = cli ] || printf '10-%s.squashfs\n' "$flavor"
+    } > "$WORK/expected-module"
+    cmp "$WORK/expected-module" "$WORK/live/$flavor.module"
+done
 # Each malformed manifest must fail independently.
 for condition in missing-base missing-delta reversed extra-layer absent-image; do
     sh "$HERE/auto/modules" generate "$WORK/live"

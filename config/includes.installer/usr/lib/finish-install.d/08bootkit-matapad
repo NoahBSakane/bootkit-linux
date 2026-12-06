@@ -1,0 +1,49 @@
+#!/bin/sh
+set -ef
+flavor=
+# shellcheck disable=SC2013
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in bootkit.flavor=*) flavor=${arg#bootkit.flavor=} ;; esac
+done
+[ "$flavor" = matapad ] || exit 0
+
+# finish-install interprets exit 10 as returning to its menu.
+work=
+finish() {
+    result=$?
+    if [ -n "$work" ]; then rm -rf "$work" || result=1; fi
+    if [ "$result" -ne 0 ]; then exit 10; fi
+}
+trap finish EXIT
+# shellcheck source=/dev/null
+. /usr/share/debconf/confmodule
+
+if [ ! -f /run/bootkit-matapad-layers ]; then
+    echo 'bootkit: installer layers did not finish copying' >&2
+    exit 1
+fi
+db_get passwd/username
+username=$RET
+case "$username" in
+    ''|root|user|live) echo 'bootkit: choose an installed user account' >&2; exit 1 ;;
+esac
+# Refuse to finish if the selected user has no usable local password.
+if ! awk -F: -v name="$username" '$1 == name && $2 ~ /^\$/ { ok = 1 }
+    END { exit !ok }' /target/etc/shadow; then
+    echo 'bootkit: installed user password is missing or locked' >&2
+    exit 1
+fi
+for account in user live; do
+    if grep -q "^${account}:" /target/etc/passwd; then
+        in-target userdel "$account"
+    fi
+done
+
+work=$(mktemp -d /target/tmp/bootkit-matapad.XXXXXX)
+cp /cdrom/bootkit-diag.list "$work/diag.list"
+cp /usr/lib/bootkit/matapad-purge "$work/purge"
+in-target sh "${work#/target}/purge" "${work#/target}"
+# Ensure host keys exist and start services from systemd at boot.
+in-target ssh-keygen -A
+in-target systemctl set-default multi-user.target
+in-target systemctl enable ssh.service cockpit.socket

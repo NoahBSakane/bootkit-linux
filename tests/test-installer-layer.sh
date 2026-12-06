@@ -12,6 +12,8 @@ cat > "$WORK/bin/mount" <<'STUB'
 [ "${MOUNT_FAIL:-0}" = 0 ] || exit 1
 [ "$1 $2 $3 $4" = '-t squashfs -o loop,ro' ] || exit 1
 printf 'mount\n' >> "$CALLS"
+printf '%s\n' "${5##*/}" >> "$IMAGES"
+case "$5" in */10-storage.squashfs) SOURCE=$STORAGE ;; esac
 (cd "$SOURCE" && tar cf - .) | (cd "$6" && tar xf -)
 STUB
 cat > "$WORK/bin/umount" <<'STUB'
@@ -70,10 +72,11 @@ REAL_LS=$(command -v ls)
 REAL_MKFIFO=$(command -v mkfifo)
 export REAL_FIND REAL_TAR REAL_LS REAL_MKFIFO
 PATH=$WORK/bin:$PATH
-SOURCE=$WORK/source CALLS=$WORK/calls
+SOURCE=$WORK/source STORAGE=$WORK/storage CALLS=$WORK/calls IMAGES=$WORK/images
+BOOTKIT_LAYER_STAMP=$WORK/installed
 BOOTKIT_CMDLINE=$WORK/cmdline BOOTKIT_MEDIUM=$WORK/live BOOTKIT_TARGET=$WORK/target
 BOOTKIT_TMPDIR=$WORK/tmp BOOTKIT_SYSLOG=$WORK/syslog BOOTKIT_NO_TTY=1
-export PATH SOURCE CALLS BOOTKIT_CMDLINE BOOTKIT_MEDIUM BOOTKIT_TARGET BOOTKIT_TMPDIR BOOTKIT_SYSLOG BOOTKIT_NO_TTY
+export PATH SOURCE STORAGE CALLS IMAGES BOOTKIT_LAYER_STAMP BOOTKIT_CMDLINE BOOTKIT_MEDIUM BOOTKIT_TARGET BOOTKIT_TMPDIR BOOTKIT_SYSLOG BOOTKIT_NO_TTY
 fail() { echo "FAIL: $*" >&2; cat "$WORK/output" >&2; cat "$CALLS" >&2; exit 1; }
 for path in boot/kernel etc/fstab etc/crypttab etc/default/locale var/cache/apt/pkg var/lib/apt/lists/pkg var/log/apt/history usr/bin/gui; do
     mkdir -p "$SOURCE/$(dirname "$path")"
@@ -88,6 +91,7 @@ chmod 755 "$SOURCE/usr/bin/gui"
 for flavor in icewm lxqt; do printf 'image\n' > "$WORK/live/10-$flavor.squashfs"; done
 run() {
     : > "$CALLS"
+    : > "$IMAGES"
     printf '%s\n' "$1" > "$WORK/cmdline"
     sh "$script" > "$WORK/output" 2>&1 || fail 'hook stopped installer'
     [ -z "$(ls -A "$WORK/tmp")" ] || fail 'workspace/mount not cleaned'
@@ -104,6 +108,7 @@ for flavor in icewm lxqt; do
     run "auto=true bootkit.flavor=$flavor priority=critical"
     [ -f "$WORK/target/usr/bin/gui" ] || fail 'selected layer not copied'
     [ -x "$WORK/target/usr/bin/gui" ] || fail 'mode lost'
+    [ "$(cat "$IMAGES")" = "10-$flavor.squashfs" ] || fail 'unexpected layer sequence'
     # shellcheck disable=SC3013
     [ "$WORK/target/usr/bin/gui" -ef "$WORK/target/usr/bin/gui-link" ] || fail 'hardlink lost'
     # shellcheck disable=SC3013
@@ -143,6 +148,18 @@ for condition in WHITEOUT OPAQUE; do
     [ "$(cat "$CALLS")" = "$(printf 'mount\numount')" ] || fail "$condition cleanup absent"
     unset "$condition"
 done
+mkdir -p "$SOURCE/etc/skel" "$SOURCE/var/lib/dpkg" "$STORAGE/usr/bin" "$STORAGE/var/lib/dpkg"
+printf '%s\n' 'keep this line' 'if something; then exec startx; fi' > "$SOURCE/etc/skel/.bash_profile"
+printf '%s\n' base icewm > "$SOURCE/var/lib/dpkg/status"
+printf '%s\n' base icewm cockpit > "$STORAGE/var/lib/dpkg/status"
+touch "$STORAGE/usr/bin/cockpit"
+printf 'image\n' > "$WORK/live/10-storage.squashfs"
+run 'bootkit.flavor=matapad'
+[ "$(cat "$IMAGES")" = "$(printf '%s\n' 10-icewm.squashfs 10-storage.squashfs)" ] || fail 'wrong layer order'
+[ -f "$WORK/target/usr/bin/gui" ] && [ -f "$WORK/target/usr/bin/cockpit" ] || fail 'two layers not copied'
+cmp "$STORAGE/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
+[ "$(cat "$WORK/target/etc/skel/.bash_profile")" = 'keep this line' ] || fail 'GUI starts automatically'
+[ "$(cat "$BOOTKIT_LAYER_STAMP")" = installed ] || fail 'completed copy not recorded'
 sh -n "$script"
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$script" "$HERE/auto/assert-additive" "$HERE/tests/test-installer-layer.sh"

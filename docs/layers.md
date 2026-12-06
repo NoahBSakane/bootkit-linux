@@ -1,6 +1,6 @@
 # アーキテクチャごとの統合 ISO
 
-amd64 と arm64 に各1つの ISO を作る。起動時に IceWM(既定)・CLI・LXQt を選び、GUI の差分層は同時に1つだけ重ねる。
+amd64 と arm64 に各1つの ISO を作る。Live 起動時に IceWM(既定)・CLI・LXQt を選び、GUI の差分層は同時に1つだけ重ねる。
 
 | 選択 | `/live/` 内の module ファイル(最下層から順) |
 | --- | --- |
@@ -16,6 +16,8 @@ amd64 と arm64 に各1つの ISO を作る。起動時に IceWM(既定)・CLI�
 
 live-build は `binary_rootfs` の後、チェックサム・ISO 作成の前に binary hook を実行する。`0900-layers.hook.binary` で `.layers/images/` の差分・module・GUI パッケージ一覧を `binary/live/` にコピーする。基本 squashfs は live-build が作るため、差分生成時にはまだ不要。再ビルドで入力を変更する場合は live-build の既存ステージキャッシュも消して作り直す。
 
+`storage` は CLI chroot と圧縮済みの IceWM 層を lowerdir にして、Cockpit と必須依存関係を追加する。dpkg の状態は三層分のパッケージを含み、`10-storage.squashfs` に入る。Live の module 一覧には含めず、`mataPad (RAID 1)` の導入時だけ IceWM の次に重ねる。[導入先の設定と削減](matapad.md)を参照。
+
 ## 起動とインストール
 
 Debian 13 の live-boot は `module=NAME` を解析し、`/live/filesystem.NAME.module`、`/live/NAME.module` の順で探す。空白・改行区切りで読み、順にマウントした一覧を逆順の lowerdir にするため、一覧の最後が最上層になる。すべての Live 項目に `module=` を付け、一覧がない場合の全 squashfs 自動列挙を避ける。toram・safe・survey・fail-safe は既定の IceWM を選ぶ。BIOS は IceWM にだけ `menu default`、GRUB は `default=0` と先頭の IceWM を使う。
@@ -28,7 +30,7 @@ d-i の live-installer は `/cdrom/live/filesystem.squashfs` の固定名を対�
 
 除外するのは `/boot`・`/etc/fstab`・`/etc/crypttab`・`/etc/default/locale`・`/var/cache/apt`・`/var/lib/apt/lists`・`/var/log`。installer の対象ディスク構成・ロケールと、その後の kernel/initrd の生成を守る。xattr の移植からも同じパスを除く。コピー前に文字デバイス 0/0 と overlay の opaque/whiteout 属性を拒否する。ビルド時も、除外するキャッシュ等の upper エントリーを除去してから `auto/assert-additive` で検査し、圧縮後の再マウントでも検査する。削除を必要とする GUI パッケージ変更は、この方式ではビルド失敗になる。
 
-引数なし・cli・未知の値では何もしない。層欠落・マウント失敗・whiteout/opaque・属性読出失敗では、CLI のまま終了コード0で継続する。画面と `/var/log/syslog` にフレーバー・層のバイト数・経過秒・理由を記録する。コピー開始後の障害では完全な CLI へのロールバックは行わず、一部適用の可能性を警告する。終了時はアンマウントし、一時ディレクトリを削除する。アンマウントに失敗した場合は、マウント先を削除せず警告して保持する。
+引数なし・cli・未知の値では何もしない。既存の IceWM・LXQt 項目で層欠落・マウント失敗・whiteout/opaque・属性読出失敗が起きたときは、CLI のまま終了コード0で継続する。mataPad の完了処理には二層のコピー成功が必要。画面と `/var/log/syslog` にフレーバー・層のバイト数・経過秒・理由を記録する。コピー開始後の障害では完全な CLI へのロールバックは行わず、一部適用の可能性を警告する。終了時はアンマウントし、一時ディレクトリを削除する。アンマウントに失敗した場合は、マウント先を削除せず警告して保持する。
 
 LXQt 層だけで `/etc/calamares/modules/unpackfs.conf` を配置し、`calamares-settings-debian` 13.0.13 の同じファイルを GUI パッケージ導入後に置き換える。CLI・IceWM 層には配置しない。Debian の単一 entry と同じ媒体パスを使い、基本 → `10-lxqt.squashfs` の2 entry を順に展開する。2番目の entry にも同じ除外を指定する。他の Calamares のユーザー作成・kernel・bootloader の設定は Debian パッケージのまま使う。
 
@@ -38,7 +40,7 @@ LXQt 層だけで `/etc/calamares/modules/unpackfs.conf` を配置し、`calamar
 
 CI の特権コンテナでは binary hook が実際の squashfs を再マウントし、各 module の icewm/startlxqt の有無を検査する。さらに本物の文字デバイス 0/0 と opaque 属性を別々に作り、自己検査が各条件を拒否することを確認する。失敗した ISO は完成させない。これは起動試験の代用ではない。初回 CI 後に、amd64 BIOS/UEFI と arm64 UEFI の3系統、toram、d-i の3フレーバー導入と Calamares を [QEMU 手順](installer-verification.md)で確認する。USB の旧 ISO 削除はその後の作業。
 
-統合版の容量・時間は未実測。容量は基本圧縮層 C と GUI 差分 I・L、起動部 H の和 `C + I + L + H`。処理量は基本構築1回と各 GUI の導入・圧縮の和で、独立した3回の基本構築を避ける。ディスク使用量には基本 chroot、live-build の作業コピー、最大1つの展開差分、差分の保持・binary コピー・完成 ISO、APT キャッシュが加わる。`build.log` にステージ別の秒数と差分サイズを記録し、初回 CI の完成 ISO とディスク使用量で見積もりを更新する。
+統合版の容量・時間は未実測。容量は基本圧縮層 C と GUI 差分 I・L、導入専用差分 S、起動部 H の和 `C + I + L + S + H`。処理量は基本構築1回と各差分の導入・圧縮の和で、独立した3回の基本構築を避ける。ディスク使用量には基本 chroot、live-build の作業コピー、最大1つの展開差分、差分の保持・binary コピー・完成 ISO、APT キャッシュが加わる。`build.log` にステージ別の秒数と差分サイズを記録し、初回 CI の完成 ISO とディスク使用量で見積もりを更新する。
 
 ## 確認した一次ソース
 

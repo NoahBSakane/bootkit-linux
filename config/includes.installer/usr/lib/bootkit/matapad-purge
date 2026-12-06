@@ -1,0 +1,38 @@
+#!/bin/sh
+set -efu
+export LC_ALL=C DEBIAN_FRONTEND=noninteractive
+work=$1
+state=$work/extended_states
+
+# Filter only installed, architecture-resolved entries from the diagnostic
+# list. Keep boot, networking and administrative packages explicitly.
+awk '/^[a-z0-9][a-z0-9+.-]*$/ { print }' "$work/diag.list" > "$work/diag"
+dpkg-query -W -f='${Package}\t${binary:Package}\t${db:Status-Status}\n' > "$work/packages"
+awk 'NR == FNR { diag[$1] = 1; next }
+    $3 == "installed" && ($1 in diag) &&
+    $1 !~ /^(mdadm|btrfs-progs|smartmontools|restic|cryptsetup|curl|openssh-server|e2fsprogs|dosfstools|efibootmgr|grub2-common|grub-pc-bin|grub-efi-amd64-bin|grub-efi-arm64-bin|network-manager|wpasupplicant|sudo|coreutils|kmod|procps|util-linux|zstd)$/ {
+        print $2
+    }' "$work/diag" "$work/packages" > "$work/candidates"
+
+if [ -s "$work/candidates" ]; then
+    # In a temporary APT state every installed package starts manual. Mark
+    # only candidates automatic so the solver keeps their required dependencies.
+    : > "$state"
+    xargs apt-mark -f="$state" auto < "$work/candidates"
+    apt-get -o Dir::State::extended_states="$state" \
+        -o APT::AutoRemove::RecommendsImportant=false \
+        -o APT::AutoRemove::SuggestsImportant=false \
+        -s autoremove --purge > "$work/plan"
+    awk '$1 == "Purg" || $1 == "Remv" { print $2 }' "$work/plan" > "$work/remove"
+    if [ -s "$work/remove" ]; then
+        xargs apt-get -y --no-download purge < "$work/remove"
+    fi
+    dpkg-query -W -f='${binary:Package}\t${db:Status-Status}\n' > "$work/packages-after"
+    awk 'NR == FNR { candidate[$1] = 1; next }
+        $2 == "installed" && ($1 in candidate) {
+            print "bootkit: diagnostic package retained by APT: " $1
+        }' "$work/candidates" "$work/packages-after"
+fi
+audit=$(dpkg --audit)
+[ -z "$audit" ] || { printf '%s\n' "$audit" >&2; exit 1; }
+apt-get check

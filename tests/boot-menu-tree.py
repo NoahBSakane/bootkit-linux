@@ -58,7 +58,8 @@ def check(tree):
                             'Hardware survey: Lenovo G560, auto',
                             'Hardware survey: ThinkPad Edge 14 (0578), auto']
     assert [node[0] for node in tree[3][1]] == [
-        'Start installer (' + f + ')' for f in ('icewm', 'lxqt', 'cli')]
+        'Start installer (icewm)', 'Start installer (lxqt)',
+        'Start installer (cli)', 'mataPad (RAID 1)']
     for node in tree:
         assert node[0].isascii()
 
@@ -74,10 +75,18 @@ for kind in ('text', 'gui'):
         'include live.cfg', (base / 'syslinux_common/live.cfg.in').read_text()).replace(
         '@OPTIONAL_INSTALLER_INCLUDE@', installer)
     check(syslinux_tree(syslinux))
-    for text in ((base / ('grub-pc/install_start_' + kind + '.cfg')).read_text(),
-                 installer.split('menu begin install\n')[0]):
-        flavors = re.findall(r'bootkit.flavor=(\w+)', text)
-        assert flavors == ['icewm', 'lxqt', 'cli'], flavors
-        assert text.count('@APPEND_INSTALL@') == 3
-        assert text.count('--- quiet') == 3
-print('PASS: six root items, submenu membership, three installer flavor arguments')
+    start = (base / ('grub-pc/install_start_' + kind + '.cfg')).read_text()
+    sys_start = installer.split('menu begin install\n')[0]
+    kernel = 'DI' if kind == 'text' else 'GI'
+    args = 'vga=788 @APPEND_INSTALL@ bootkit.flavor='
+    flavors = ['icewm', 'lxqt', 'cli', 'matapad']
+    expected_args = [args + f + ' --- quiet' for f in flavors]
+    expected_args[-1] = 'vga=788 @APPEND_INSTALL@ auto=true priority=critical ' \
+        'bootkit.flavor=matapad preseed/file=/cdrom/preseed-matapad.cfg --- quiet'
+    assert re.findall(r'^\s*linux\s+@KERNEL_' + kernel + r'@ (.+)$', start, re.M) == expected_args
+    assert re.findall(r'^\s*append (.+)$', sys_start, re.M) == expected_args
+    assert re.findall(r'^\s*linux (.+)$', sys_start, re.M) == [f'@KERNEL_{kernel}@'] * 4
+    for text in (start, sys_start):
+        assert re.findall(r'^\s*initrd\s+(.+)$', text, re.M) == [f'@INITRD_{kernel}@'] * 4
+        assert text.isascii()
+print('PASS: six root items, installer submenu order and exact boot arguments')

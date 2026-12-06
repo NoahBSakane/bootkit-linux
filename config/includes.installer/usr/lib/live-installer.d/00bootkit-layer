@@ -140,7 +140,7 @@ apply_layer() (
 )
 case "$flavor" in
     icewm|lxqt)
-        apply_layer diag && apply_layer "$flavor" || :
+        if apply_layer diag; then apply_layer "$flavor" || :; fi
         ;;
     matapad)
         applied=${BOOTKIT_LAYER_STAMP:-/run/bootkit-matapad-layers}

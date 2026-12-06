@@ -30,6 +30,15 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      - name: Build squashfs-tools 4.7.5 for the tests
+        # Ubuntu 24.04 ships 4.6.1, whose unsquashfs -pf aborts on security.capability xattrs.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zlib1g-dev liblzma-dev liblz4-dev libzstd-dev liblzo2-dev
+          git clone -q --depth 1 --branch 4.7.5 https://github.com/plougher/squashfs-tools "$RUNNER_TEMP/squashfs-tools"
+          make -C "$RUNNER_TEMP/squashfs-tools/squashfs-tools" -j4 XZ_SUPPORT=1 > "$RUNNER_TEMP/squashfs-tools.log"
+          echo "$RUNNER_TEMP/squashfs-tools/squashfs-tools" >> "$GITHUB_PATH"
+
       - name: Test configuration
         run: make test
 

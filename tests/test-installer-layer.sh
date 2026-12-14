@@ -98,6 +98,7 @@ for flavor in diag icewm lxqt icewm-matapad; do printf 'image\n' > "$WORK/live/1
 run() {
     : > "$CALLS"
     : > "$IMAGES"
+    : > "$WORK/syslog"
     printf '%s\n' "$1" > "$WORK/cmdline"
     sh "$script" > "$WORK/output" 2>&1 || fail 'hook stopped installer'
     [ -z "$(ls -A "$WORK/tmp")" ] || fail 'workspace/mount not cleaned'
@@ -112,6 +113,7 @@ for cmdline in 'boot=live' '' 'bootkit.flavor=cli' 'bootkit.flavor=unknown' 'xbo
     [ -f "$WORK/target/usr/bin/diagnostic" ] || fail 'diagnostic layer not copied'
     [ -d "$WORK/target/var/log/sysstat" ] || fail 'package log directory not copied'
     cmp "$DIAG/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
+    grep -q 'flavor=diag .*layer applied' "$WORK/syslog" || fail 'diag layer not applied'
 done
 for flavor in icewm lxqt; do
     for path in etc/fstab etc/crypttab etc/default/locale; do
@@ -146,6 +148,7 @@ PYTHON
     done
     [ "$(cat "$CALLS")" = "$(printf 'mount\nattrs\numount\nmount\nattrs\numount')" ] || fail 'mount/attrs/cleanup missing'
     grep -q "flavor=$flavor bytes=6 seconds=.*layer applied" "$WORK/syslog" || fail 'metrics missing'
+    grep -q 'flavor=diag .*layer applied' "$WORK/syslog" || fail 'diag layer not applied before GUI'
     rm -rf "$WORK/target/usr"
 done
 mv "$WORK/live/10-icewm.squashfs" "$WORK/live/saved"
@@ -185,6 +188,9 @@ if [ ! -f "$WORK/target/usr/bin/gui" ] || [ ! -f "$WORK/target/usr/bin/cockpit" 
 fi
 [ ! -e "$WORK/target/usr/bin/diagnostic" ] || fail 'diagnostic files copied to mataPad'
 cmp "$STORAGE/var/lib/dpkg/status" "$WORK/target/var/lib/dpkg/status"
+grep -q 'flavor=icewm-matapad .*layer applied' "$WORK/syslog" || fail 'icewm-matapad layer not applied'
+grep -q 'flavor=storage .*layer applied' "$WORK/syslog" || fail 'storage layer not applied'
+if grep -q 'flavor=diag ' "$WORK/syslog"; then fail 'diag layer copied to mataPad'; fi
 [ "$(cat "$WORK/target/etc/skel/.bash_profile")" = 'keep this line' ] || fail 'GUI starts automatically'
 [ "$(cat "$BOOTKIT_LAYER_STAMP")" = installed ] || fail 'completed copy not recorded'
 sh -n "$script"

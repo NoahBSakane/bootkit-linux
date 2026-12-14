@@ -227,16 +227,33 @@ check_live() {
     echo "PASS: Live $flavor package state"
 }
 check_install() {
-    local flavor=$1 expected=$2 dir=$scratch/install-${1:-default} merged lower=$base
-    merged=$dir/merged
-    mount_upper
+    local flavor=$1 expected=$2 dir=$scratch/install-${1:-default} layer
+    local merged=$dir/target
+    local -a applied
+    # The writable target starts with a plain copy of the base, as it does
+    # after d-i's copy to /target. An overlay mount is deliberately not used
+    # here: layering the copy through overlayfs adds copy-up writes the
+    # production target never performs, and GNU tar's end-of-run directory
+    # restore pass reports phantom renames on that stacked view at lxqt scale.
+    mkdir -p "$merged"
+    cp -a "$base/." "$merged/"
     mkdir "$dir/tmp"
     printf '%s\n' "${flavor:+bootkit.flavor=$flavor}" > "$dir/cmdline"
-    # The writable target starts with only the base, as it does after d-i's copy.
     BOOTKIT_CMDLINE="$dir/cmdline" BOOTKIT_MEDIUM="$images" BOOTKIT_TARGET="$merged" \
         BOOTKIT_TMPDIR="$dir/tmp" BOOTKIT_SYSLOG="$dir/syslog" BOOTKIT_NO_TTY=1 \
         BOOTKIT_LAYER_STAMP="$dir/matapad-installed" \
         sh config/includes.installer/usr/lib/live-installer.d/00bootkit-layer
+    case "$flavor" in
+        icewm|lxqt) applied=(diag "$flavor") ;;
+        matapad) applied=(icewm-matapad storage) ;;
+        *) applied=(diag) ;;
+    esac
+    for layer in "${applied[@]}"; do
+        if ! grep -q "flavor=$layer bytes=.*layer applied" "$dir/syslog"; then
+            echo "FAIL: installer ${flavor:-default} layer $layer was not applied cleanly" >&2
+            return 1
+        fi
+    done
     check_view "${flavor:-cli}" "$expected"
     unmount_to 1
     rm -rf "$dir"

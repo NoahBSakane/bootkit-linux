@@ -99,11 +99,12 @@ apply_layer() (
     mknod "$work/archive" p || exit 1
     tar c "$@" > "$work/archive" &
     producer=$!
-    copy_status=0
-    (cd "$target" && tar x < "$work/archive") || copy_status=1
-    wait "$producer" || copy_status=1
-    if [ "$copy_status" != 0 ]; then
-        log 'WARNING: copy failed; target may contain a partial layer'; exit 1
+    producer_status=0
+    consumer_status=0
+    (cd "$target" && tar x < "$work/archive") || consumer_status=1
+    wait "$producer" || producer_status=1
+    if [ "$producer_status" != 0 ] || [ "$consumer_status" != 0 ]; then
+        log "WARNING: copy failed (create=$producer_status extract=$consumer_status); target may contain a partial layer"; exit 1
     fi
     # The selected roots omit these ancestor headers; restore their numeric mode
     # and ownership explicitly (all names below are fixed, without whitespace).

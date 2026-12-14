@@ -24,7 +24,7 @@ amd64 と arm64 の `Start installer` に `mataPad (RAID 1)` がある。基本�
 
 ## Clonezilla・partclone の版
 
-Clonezilla と partclone は、trixie より新しい複製・復元ツールを使うため、forky から限定して入れる。Clonezilla 5.19.7・DRBL 5.11.15・partclone 0.3.49 と、追加で必要な `libntfs-3g91` だけを対象にし、それ以外は trixie のままにする。amd64 / arm64 の diag 層に入り、Live の端末から `sudo clonezilla` で使える。
+Clonezilla と partclone は、trixie より新しい複製・復元ツールを使うため、forky から限定して入れる。Clonezilla 5.20.20・DRBL 5.11.25・partclone 0.3.56 と、追加で必要な `libntfs-3g92` だけを対象にし、それ以外は trixie のままにする。amd64 / arm64 の diag 層に入り、Live の端末から `sudo clonezilla` で使える。
 
 対象は `config/forky-packages.txt` で一元管理する。diag 層のビルド中に、 `0400-forky-clonezilla.hook.chroot` 内だけ forky の取得元と優先度を追加し、導入後は失敗時も取得元・pin・索引を除去する。導入した版と基盤パッケージの版の不変も検査する。
 

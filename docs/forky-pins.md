@@ -1,33 +1,33 @@
 # forky から限定して入れる複製ツール
 
-確認日: 2026-10-25。対象: Debian 13(trixie)を基盤とする diag 層、amd64 / arm64。
+確認日: 2026-12-15。対象: Debian 13(trixie)を基盤とする diag 層、amd64 / arm64。
 
 ## 選定結果
 
-forky の `partclone`・`clonezilla`・`drbl` の Depends / Pre-Depends をたどると、trixie に追加するライブラリは `libntfs-3g91` だけで足りる。`libisal2`・`liburcu8t64`・`libxxhash0` は partclone の新しい依存だが、trixie に要件を満たす版があるため、forky からは入れない。
+forky の `partclone`・`clonezilla`・`drbl` の Depends / Pre-Depends をたどると、trixie に追加するライブラリは `libntfs-3g92` だけで足りる。`libisal2`・`liburcu8t64`・`libxxhash0` は partclone の新しい依存だが、trixie に要件を満たす版があるため、forky からは入れない。
 
 | パッケージ | trixie | forky | 採用元 |
 | --- | --- | --- | --- |
-| clonezilla | 5.9.9-1 | 5.19.7-1 | forky |
-| drbl | 5.4.10-1 | 5.11.15-1 | forky |
-| partclone | 0.3.36+repack-1 | 0.3.49-1+b1 | forky |
-| libntfs-3g91 | なし | 1:2026.9.28-2 | forky |
+| clonezilla | 5.9.9-1 | 5.20.20-1 | forky |
+| drbl | 5.4.10-1 | 5.11.25-1 | forky |
+| partclone | 0.3.36+repack-1 | 0.3.56-1 | forky |
+| libntfs-3g92 | なし | 1:2026.11.30-2 | forky |
 | libisal2 | 2.31.1-1.1 | 2.31.1-3 | trixie |
 | liburcu8t64 | 0.15.2-2 | 0.15.7-1 | trixie |
 | libxxhash0 | 0.8.3-2 | 0.8.3-2+b2 | trixie |
-| libc6 | 2.41-12+deb13u4 | 2.43-7 | trixie |
-| procps | 2:4.0.4-9 | 2:4.0.7-1 | trixie |
+| libc6 | 2.41-12+deb13u5 | 2.43-8 | trixie |
+| procps | 2:4.0.4-9 | 2:4.0.8-1 | trixie |
 
-表の版は amd64 / arm64 で共通。partclone の上流版は 0.3.49 であり、Clonezilla Live 3.3.3 の partclone 0.3.50 と同一ではない。0.3.50 の Btrfs 修正まで含むとは扱わない。
+表の版は amd64 / arm64 で共通。partclone の上流版は 0.3.56 で、Clonezilla Live 3.3.3 の partclone 0.3.50 より新しい。
 
 ## 直接依存と再帰検査
 
-- partclone の Depends: `libblkid1 (>= 2.17.2), libc6 (>= 2.38), libext2fs2t64 (>= 1.42), libisal2 (>= 2.19.0), libncursesw6 (>= 6), libntfs-3g91, libssl3t64 (>= 3.0.0), libtinfo6 (>= 6), liburcu8t64 (>= 0.13.0), libuuid1 (>= 2.16), libxxhash0 (>= 0.8.0)`。
+- partclone の Depends: `libblkid1 (>= 2.17.2), libc6 (>= 2.38), libext2fs2t64 (>= 1.42), libisal2 (>= 2.19.0), libncursesw6 (>= 6), libntfs-3g92, libssl3t64 (>= 3.0.0), libtinfo6 (>= 6), liburcu8t64 (>= 0.13.0), libuuid1 (>= 2.31.1), libxxhash0 (>= 0.8.0)`。
 - clonezilla の Depends: `drbl, file, pigz, pixz, gdisk, bc, dialog, fdisk | util-linux (>= 2.40), e2fsprogs, parted, python3, procps`。
 - drbl の Depends: `perl, bash (>= 5.2), ipcalc, bc, fdisk, e2fsprogs, syslinux-common, procps`。
-- libntfs-3g91 の Depends: `libc6 (>= 2.38)`。
+- libntfs-3g92 の Depends: `libc6 (>= 2.38)`。
 
-`libntfs-3g91` の依存は `libc6 (>= 2.38)` だけで、trixie の `2.41-12+deb13u4` で満たせる。Clonezilla・DRBL の `procps` も trixie から入る。
+`libntfs-3g92` の依存は `libc6 (>= 2.38)` だけで、trixie の `2.41-12+deb13u5` で満たせる。Clonezilla・DRBL の `procps` も trixie から入る。
 
 `tests/check-forky-deps.py` は両リリースの main 索引を各 1 回読み、まずツール 3 つだけを forky に置換し、trixie で満たせない依存を再帰的に求め、必要な追加ライブラリと限定リストの一致を検査する。そのうえで限定リスト内は forky、ほかは trixie の候補を作る。Depends / Pre-Depends の代替条件・版条件・仮想パッケージの Provides を評価し、選んだ依存先を重複なく再帰走査する。索引の読込みは総サイズに比例し、走査は訪問したパッケージ数と依存条件数に比例する。今回の結果は amd64 が 94 パッケージ・246 条件、arm64 が 93 パッケージ・244 条件で成功した。基盤ライブラリを forky へ更新する必要はない。
 

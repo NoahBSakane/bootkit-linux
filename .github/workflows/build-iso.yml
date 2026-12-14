@@ -59,6 +59,10 @@ jobs:
           git fetch --depth=1 origin "$reference"
           mkdir -p .layers/reference
           git archive "$reference" | tar -x -C .layers/reference
+          # forky renames its libraries over time (libntfs-3g91 -> libntfs-3g92), so the
+          # reference pins the current forky list to stay buildable; the comparison is
+          # about the rest of the package set.
+          cp config/forky-packages.txt .layers/reference/config/forky-packages.txt
 
       - name: Build the ISO in a Debian trixie container
         run: |

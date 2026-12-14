@@ -10,7 +10,6 @@ user-setup
 sudo
 locales
 keyboard-configuration
-console-setup
 iproute2
 ifupdown
 dhcpcd-base

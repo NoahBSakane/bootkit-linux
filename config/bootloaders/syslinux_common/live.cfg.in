@@ -1,3 +1,4 @@
+# Live modules include the base and diag layers.
 label live-@FLAVOUR@-icewm
 	menu label Live (icewm)
 	menu default

@@ -76,7 +76,9 @@ chmod -R u+w "$STAGE"
 
 log "EFI の FAT イメージを公式から抜く (隠し eltorito 用)"
 eval "$(xorriso -indev "$DESKTOP_ISO" -report_el_torito plain 2>&1 | tee -a "$LOG" | awk '/EFI image start and load size/{ print "EFI_LBA=" $10; print "EFI_BLK=" $14 }')"
-[ -n "${EFI_LBA:-}" ] && [ -n "${EFI_BLK:-}" ] || fail "EFI イメージの位置が読めない"
+if [ -z "${EFI_LBA:-}" ] || [ -z "${EFI_BLK:-}" ]; then
+    fail "EFI イメージの位置が読めない"
+fi
 dd if="$DESKTOP_ISO" of="$STAGE/boot/grub/efi.img" bs=2048 "skip=$EFI_LBA" "count=$(( (EFI_BLK * 512 + 2047) / 2048 ))" 2>>"$LOG" ||
     fail "EFI イメージの抜き出しに失敗"
 python3 -I - "$STAGE/boot/grub/efi.img" <<'PY'

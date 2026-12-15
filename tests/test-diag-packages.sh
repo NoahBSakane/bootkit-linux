@@ -25,57 +25,81 @@ required = '''f2fs-tools jfsutils wget lsof strace jq git smbclient vim
 sg3-utils screen net-tools traceroute whois mtr-tiny rfkill wireless-tools
  iotop sysstat ipmitool kexec-tools openvpn wireguard-tools minicom picocom
 sleuthkit ewf-tools 7zip xorriso squashfs-tools lftp borgbackup gnupg zerofree
-vim-tiny upower acpi lm-sensors stress-ng memtester hdparm smartmontools iw
-rfkill ethtool usbutils pciutils dmidecode kmod util-linux procps coreutils sudo'''.split()
+vim-tiny upower acpi lm-sensors stress-ng memtester hdparm iw
+ethtool usbutils pciutils dmidecode nwipe chntpw dislocker'''.split()
 
 def require(ok, message):
     if not ok:
         sys.exit('FAIL: ' + message)
 
-def packages(path, arch):
-    active = [True]
-    names = []
-    for line in path.read_text().splitlines():
-        fields = line.split()
-        if fields[:2] == ['#if', 'ARCHITECTURES']:
-            active.append(active[-1] and arch in fields[2:])
-        elif fields == ['#endif']:
-            active.pop()
-        elif active[-1]:
-            names.extend(line.split('#', 1)[0].split())
-    return names
+def packages(path):
+    return [name for line in path.read_text().splitlines()
+            for name in line.split('#', 1)[0].split()]
 
+lists = root / 'config/package-lists'
+base = set(packages(lists / 'base.list.chroot'))
+require(set('openssh-server mdadm btrfs-progs smartmontools live-boot live-config initramfs-tools'.split()) <= base,
+        '基本層の必須パッケージが欠落')
+require({'e2fsprogs', 'kmod', 'util-linux', 'procps', 'coreutils', 'sudo'} <= base,
+        '移管した基本パッケージが基本層に無い')
+require(not ({'nwipe', 'chntpw', 'dislocker', 'clonezilla', 'cockpit'} & base),
+        '基本層に差分パッケージが混入')
+# 2725ad8 の参照集合に無い keyboard 設定の追加導入は、基本層に入れない。
+# keyboard-configuration 自体は参照にもあるので残す。
+console_setup = {'console-setup', 'console-setup-linux'}
+require(not (console_setup & base), '参照に無い console-setup が基本層に混入')
+require('kbd' not in base, '参照に無い kbd が基本層に混入')
 for arch in ('amd64', 'arm64'):
-    names = packages(root / 'config/package-lists/diag.list.chroot', arch)
+    target = root / arch
+    target.mkdir()
+    subprocess.run(['sh', 'auto/flavor', 'diag', str(target), arch], cwd=root, check=True)
+    names = packages(target / 'diag.packages')
     require(set(required) <= set(names), '共通パッケージが欠落')
     require(all(n == 1 for n in Counter(names).values()), '共通パッケージが重複')
-print(f'PASS: 追加{len(required) - 1}パッケージ・vim-tiny の保持・各アーキテクチャの重複なし')
-
-for arch in ('amd64', 'arm64'):
+    require(not (base & set(names)), '基本層と diag 層の指定が重複')
+    require(not (console_setup & set(names)), '参照に無い console-setup が diag 層に混入')
+    require('kbd' not in names, '参照に無い kbd が diag 層に混入')
+    expected = {'grub-pc-bin', 'grub-efi-amd64-bin', 'memtest86+'} if arch == 'amd64' else {'grub-efi-arm64-bin'}
+    boot_tools = {'grub-pc-bin', 'grub-efi-amd64-bin', 'grub-efi-arm64-bin', 'memtest86+'}
+    require(set(names) & boot_tools == expected, f'{arch} の修復ツールが不正')
+    require(packages(root / 'config/layer-packages/storage.list') ==
+            ['cockpit', 'cockpit-storaged', 'cockpit-system', 'restic', 'cryptsetup', 'curl'],
+            'storage 層の一覧が不正')
+    require(not list(lists.glob('storage.list*')), 'live-build の一覧に storage が混入')
     # GUI → CLI の切り替え後にも混入しないことを確認する。
     for flavor in ('lxqt', 'icewm', 'cli'):
         subprocess.run(['sh', 'auto/config'], cwd=root,
                        env=dict(os.environ, ARCH=arch, FLAVOR=""), check=True)
         subprocess.run(["sh", "auto/flavor", flavor], cwd=root, check=True)
-        names = [name for path in (root / 'config/package-lists').glob('*.list.chroot')
-                 for name in packages(path, arch)]
-        require(names.count('gparted') == (0 if flavor == 'cli' else 1),
+        visible = [name for path in lists.glob('*.list.chroot') for name in packages(path)]
+        require(visible.count('gparted') == (0 if flavor == 'cli' else 1),
                 'gparted のフレーバー分離が不正')
+        gui = set(packages(lists / f'{flavor}.list.chroot')) if flavor != 'cli' else set()
+        require(set(visible) == base | gui, 'live-build の一覧に diag または storage が混入')
+        require(not (console_setup & set(visible)), '参照に無い console-setup が live-build の一覧に混入')
+        if flavor == 'icewm':
+            require('kbd' in gui, 'icewm の kbd が欠落')
+        else:
+            require('kbd' not in set(visible), '参照に無い kbd が混入')
+    print(f'PASS: {arch} の基本・diag・storage の一覧と修復ツール')
 if shutil.which('shellcheck'):
     subprocess.run(['shellcheck', '-s', 'sh', script], check=True)
 print('PASS: 全6構成の gparted 分離')
 
 if mode == '--mutation-check':
     mutations = {
-        'missing': ('config/package-lists/diag.list.chroot', 'f2fs-tools\n', '',
+        'missing': ('config/layer-packages/diag.list', 'f2fs-tools\n', '',
                     '共通パッケージが欠落'),
-        'duplicate': ('config/package-lists/diag.list.chroot', 'wget\n', 'wget\nwget\n',
+        'duplicate': ('config/layer-packages/diag.list', 'wget\n', 'wget\nwget\n',
                       '共通パッケージが重複'),
         'cli-gparted': ('auto/flavor', 'cli) ;;',
                         'cli) echo gparted > config/package-lists/cli.list.chroot ;;',
                         'gparted のフレーバー分離が不正'),
         'gui-missing': ('auto/flavor', 'calamares-settings-debian gparted >',
                         'calamares-settings-debian >', 'gparted のフレーバー分離が不正'),
+        'console-setup-base': ('config/package-lists/base.list.chroot', 'keyboard-configuration\n',
+                        'keyboard-configuration\nconsole-setup\n',
+                        '参照に無い console-setup が基本層に混入'),
     }
     for name, (file, old, new, expected) in mutations.items():
         mutant = root / name

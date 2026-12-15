@@ -75,16 +75,25 @@ chmod +x "$WORK/bin/lb"
 # auto/config が元の作業ツリーの生成物を消さないよう、コピーで実行する。
 cp -R "$HERE/auto" "$HERE/config" "$WORK/build/"
 failed=0
-for flavor in cli lxqt icewm; do
+for flavor in cli diag lxqt icewm storage; do
     for arch in amd64 arm64; do
         (
             cd "$WORK/build"
             PATH="$WORK/bin:$PATH" ARCH=$arch sh auto/config
-            sh auto/flavor "$flavor"
+            if [ "$flavor" != storage ]; then
+                sh auto/flavor "$flavor" . "$arch"
+            fi
         ) > "$WORK/auto-config.log" 2>&1 || {
             cat "$WORK/auto-config.log" >&2
             exit 1
         }
+        lists=$WORK/build/config/package-lists
+        set -- "$lists/base.list.chroot"
+        case "$flavor" in
+            diag) set -- "$@" "$WORK/build/diag.packages" ;;
+            storage) set -- "$@" "$WORK/build/config/layer-packages/storage.list" ;;
+            icewm|lxqt) set -- "$@" "$lists/$flavor.list.chroot" ;;
+        esac
         if awk -v arch="$arch" -v flavor="$flavor" '
             FILENAME == ARGV[1] { available[$1] = 1; next }
             function fail(message) {
@@ -136,7 +145,7 @@ for flavor in cli lxqt icewm; do
                 if (failed) exit 1
                 print "PASS: " flavor "/" arch " (" count " パッケージ指定)"
             }
-        ' "$WORK/$arch.packages" "$WORK/build/config/package-lists/"*.list.chroot; then
+        ' "$WORK/$arch.packages" "$@"; then
             :
         else
             failed=1

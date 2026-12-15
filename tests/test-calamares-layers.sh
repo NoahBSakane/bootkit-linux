@@ -15,12 +15,13 @@ import sys
 text = Path(sys.argv[1]).read_text()
 assert re.findall(r'source: "([^"]+)"', text) == [
     '/run/live/medium/live/filesystem.squashfs',
+    '/run/live/medium/live/10-diag.squashfs',
     '/run/live/medium/live/10-lxqt.squashfs']
-assert text.count('sourcefs: "squashfs"') == 2
-assert text.count('destination: ""') == 2
+assert text.count('sourcefs: "squashfs"') == 3
+assert text.count('destination: ""') == 3
 for path in ('/boot', '/etc/fstab', '/etc/crypttab', '/etc/default/locale',
              '/var/cache/apt', '/var/lib/apt/lists', '/var/log'):
-    assert '"' + path + '"' in text
+    assert text.count('"' + path + '"') == 2
 PY
     else
         [ ! -e "$config" ] || { echo 'FAIL: Calamares config outside LXQt' >&2; exit 1; }

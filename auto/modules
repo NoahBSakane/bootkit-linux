@@ -8,14 +8,14 @@ case "$mode" in
         mkdir -p "$root"
         for flavor in cli icewm lxqt; do
             {
-                printf '%s\n' filesystem.squashfs
+                printf '%s\n' filesystem.squashfs 10-diag.squashfs
                 [ "$flavor" = cli ] || printf '10-%s.squashfs\n' "$flavor"
             } > "$root/$flavor.module"
         done
         ;;
     check)
         for flavor in cli icewm lxqt; do
-            expected=filesystem.squashfs
+            expected="filesystem.squashfs 10-diag.squashfs"
             [ "$flavor" = cli ] || expected="$expected 10-$flavor.squashfs"
             actual=$(awk '{$1=$1; if (NF) printf "%s%s", sep, $0; sep=" "}' "$root/$flavor.module")
             [ "$actual" = "$expected" ] || { echo "Invalid $flavor.module: $actual" >&2; exit 1; }

@@ -43,6 +43,10 @@ cp auto/bootkit-safe config/includes.chroot/etc/initramfs-tools/scripts/init-top
 cp auto/bootkit-safe-hook config/includes.chroot/etc/initramfs-tools/hooks/bootkit-safe
 chmod +x config/includes.chroot/etc/initramfs-tools/scripts/init-top/bootkit-safe \
 	config/includes.chroot/etc/initramfs-tools/hooks/bootkit-safe
+# toram は選んだモジュールの層だけを RAM にコピーする。live-boot が名前順で標準の後に読む。
+mkdir -p config/includes.chroot/usr/lib/live/boot
+cp auto/bootkit-toram config/includes.chroot/usr/lib/live/boot/9995-bootkit-toram.sh
+chmod 0644 config/includes.chroot/usr/lib/live/boot/9995-bootkit-toram.sh
 case "$ARCH" in
 	amd64) BOOTLOADERS="syslinux,grub-efi"; MEMTEST="memtest86+" ;;
 	arm64) BOOTLOADERS="grub-efi"; MEMTEST="none" ;;

@@ -54,6 +54,9 @@ sh "$WORK/preseed"
 [ ! -e "$WORK/run/bootkit-matapad-disks" ]
 [ -x "$installer/usr/lib/finish-install.d/08bootkit-matapad" ]
 grep -Fx 'd-i preseed/early_command string /usr/lib/bootkit/matapad-preseed' "$installer/preseed-matapad.cfg"
+# ホスト名は導入中に聞かず、DHCP の名前より優先して mataPad にする。
+grep -Fx 'd-i netcfg/hostname string mataPad' "$installer/preseed-matapad.cfg"
+grep -Fx 'd-i netcfg/get_hostname string mataPad' "$installer/preseed-matapad.cfg"
 expect='sda:30:40:Fixture A,nvme0n1:40:50:Fixture B,sdc:50:60:Fixture C'
 # shellcheck disable=SC2016
 printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$expect" > "$WORK/usb/bootkit-matapad.conf"

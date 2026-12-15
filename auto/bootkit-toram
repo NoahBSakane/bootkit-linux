@@ -1,0 +1,113 @@
+#!/bin/sh
+# bootkit: toram で RAM にコピーするのを、選んだモジュールが使うイメージだけにする。
+# live-boot は /lib/live/boot/????-* を名前順に読み込むため、9990-toram-todisk.sh の
+# copy_live_to をこのファイルの定義で置き換える。モジュールがない場合や toram=<ファイル>・
+# todisk では、標準の定義を読み直してそちらを使う。
+
+bootkit_toram_stock=/lib/live/boot/9990-toram-todisk.sh
+# コピー後に Live 本体が使う RAM として残す量(KiB)。
+bootkit_toram_reserve=524288
+bootkit_toram_console=/dev/console
+
+bootkit_toram_available ()
+{
+	awk '/^MemAvailable:/ { print $2 }' /proc/meminfo
+}
+
+copy_live_to ()
+{
+	_bk_from="${1}"
+	_bk_dir="${_bk_from}/${LIVE_MEDIA_PATH}"
+	_bk_module=""
+
+	for _bk_name in "filesystem.${MODULE}.module" "${MODULE}.module"
+	do
+		if [ -f "${_bk_dir}/${_bk_name}" ]
+		then
+			_bk_module="${_bk_name}"
+			break
+		fi
+	done
+
+	# extension は live-boot の 9990-main.sh が設定する。
+	# shellcheck disable=SC2154
+	if [ "${2}" != "ram" ] || [ -n "${MODULETORAM}" ] || [ -z "${_bk_module}" ] || [ "${extension}" = "tgz" ]
+	then
+		# shellcheck source=/dev/null
+		. "${bootkit_toram_stock}"
+		copy_live_to "${@}"
+		return
+	fi
+
+	_bk_files="${_bk_module}"
+	# live-boot の 9990-overlay.sh と同じく、モジュールの中身を語に分けて読む。
+	# shellcheck disable=SC2013
+	for _bk_image in $(cat "${_bk_dir}/${_bk_module}")
+	do
+		case "${_bk_image}" in
+			*/*|.|..)
+				log_warning_msg "bootkit-toram: ${_bk_module} names ${_bk_image}, which is not a file in ${LIVE_MEDIA_PATH}; booting from the medium."
+				return 1
+				;;
+		esac
+		if [ ! -f "${_bk_dir}/${_bk_image}" ]
+		then
+			log_warning_msg "bootkit-toram: ${_bk_dir}/${_bk_image} is missing; booting from the medium."
+			return 1
+		fi
+		_bk_files="${_bk_files} ${_bk_image}"
+	done
+
+	_bk_size=0
+	for _bk_file in ${_bk_files}
+	do
+		_bk_size=$(( _bk_size + $(du -k "${_bk_dir}/${_bk_file}" | cut -f1) ))
+	done
+	# tmpfs の管理領域の分として 2% と 1 MiB を足す。
+	_bk_size=$(( _bk_size + _bk_size / 50 + 1024 ))
+	_bk_need=$(( _bk_size + bootkit_toram_reserve ))
+	_bk_free=$(bootkit_toram_available)
+
+	if [ -z "${_bk_free}" ] || [ "${_bk_free}" -lt "${_bk_need}" ]
+	then
+		log_warning_msg "bootkit-toram: not enough memory (${_bk_free:-?}k available, ${_bk_need}k needed for ${_bk_size}k of ${MODULE} images); booting from the medium."
+		return 1
+	fi
+
+	_bk_to="${_bk_from}_swap"
+	mkdir "${_bk_to}"
+	if ! mount -t tmpfs -o "size=${_bk_size}k" tmpfs "${_bk_to}"
+	then
+		rmdir "${_bk_to}"
+		log_warning_msg "bootkit-toram: cannot mount tmpfs; booting from the medium."
+		return 1
+	fi
+
+	echo " * Copying the ${MODULE} images to RAM: ${_bk_files}" 1>"${bootkit_toram_console}"
+	_bk_status=0
+	mkdir -p "${_bk_to}/${LIVE_MEDIA_PATH}" || _bk_status=1
+	for _bk_file in ${_bk_files}
+	do
+		[ "${_bk_status}" = 0 ] || break
+		if command -v rsync >/dev/null 2>&1
+		then
+			rsync -a --progress "${_bk_dir}/${_bk_file}" "${_bk_to}/${LIVE_MEDIA_PATH}/" 1>"${bootkit_toram_console}" || _bk_status=1
+		else
+			cp -a "${_bk_dir}/${_bk_file}" "${_bk_to}/${LIVE_MEDIA_PATH}/" || _bk_status=1
+		fi
+	done
+
+	if [ "${_bk_status}" != 0 ]
+	then
+		# コピーが欠けたまま起動しないよう、RAM の分を捨てて媒体から起動する。
+		umount "${_bk_to}"
+		rmdir "${_bk_to}"
+		log_warning_msg "bootkit-toram: copying to RAM failed; booting from the medium."
+		return 1
+	fi
+
+	umount "${_bk_from}"
+	mount -r -o move "${_bk_to}" "${_bk_from}"
+	rmdir "${_bk_to}"
+	return 0
+}

@@ -106,7 +106,7 @@ Live の全フレーバーで、SSH サーバーは既定では起動しない�
 
 `Live system, copy to RAM` は IceWM に `toram` を加え、Live のファイルシステムを RAM にコピーする。コピーを完了して起動したあとは起動 USB を取り外せる。Live のコピーと通常の動作に足りる RAM が必要。
 
-`toram` に値がないため、live-boot は IceWM が使う層だけでなく、媒体の全ファイルを tmpfs にコピーする。tmpfs の大きさは媒体の `du -ks` に 5% を足した値で、live-boot はこれを initramfs 時点の `MemFree` と `Cached` の和と比べてからコピーを始める。amd64 の ISO(5,112,446,976 バイト)を QEMU で起動した実測では、tmpfs の大きさは 5,365,020 KiB、使用量は 5,110,288 KiB だった。RAM 5.75 GiB では全量をコピーして IceWM まで起動し、起動後の `MemAvailable` は約 288 MiB だった。RAM 5.5 GiB では事前の比較は通るが、コピー中に rsync が OOM で強制終了され、コピーが欠けたまま起動を続けた。
+`toram` に値がないため、live-boot は IceWM が使う層だけでなく、媒体の全ファイルを tmpfs にコピーする。tmpfs の大きさは媒体の `du -ks` に 5% を足した値で、live-boot はこれを initramfs 時点の `MemFree` と `Cached` の和と比べてからコピーを始める。amd64 の ISO(5,112,446,976 バイト)を QEMU で起動した実測では、tmpfs の大きさは 5,365,032 KiB、使用量は 5,110,300 KiB だった。RAM 5.75 GiB では全量をコピーして IceWM まで起動し、起動後の `MemAvailable` は約 287 MiB だった。RAM 5.5 GiB では事前の比較は通るが、コピー中に rsync が OOM で強制終了され、コピーが欠けたまま起動を続けた。
 
 `Live system, safe mode` は IceWM に `bootkit.safe=1` を加える。udev(機器の検出と初期設定を行う仕組み)が起動する前に、md ソフトウェア RAID の自動組み立てと LVM の自動有効化の規則を無効にする。検出したブロックデバイスとパーティションを `blockdev --setro` で読み取り専用にする。`loop*`・`ram*`・`sr*`・`zram*` は対象外。規則は Live 起動後も残り、あとから接続された機器にも適用する。
 

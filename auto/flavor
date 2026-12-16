@@ -104,7 +104,8 @@ script:
 EOF
         cat > config/hooks/live/0250-calamares-live-parts.hook.chroot <<'EOF'
 #!/bin/sh
-# calamares-settings-debian の設定に、Live 用の部品を消す手順と Calamares 本体の削除を足す。
+# calamares-settings-debian の設定に、Live 用の部品を消す手順と、Calamares 本体と
+# live-boot-initramfs-tools の削除を足す。後者は Debian の削除一覧になく、initrd に live の scripts が残る。
 # 書式が変わって差し込み位置が一つに定まらなければ、ビルドを止める。
 set -eu
 settings=/etc/calamares/settings.conf
@@ -128,7 +129,10 @@ cat "$settings.bootkit" > "$settings"
 rm "$settings.bootkit"
 awk '
     { print }
-    $0 == "      - '"'"'calamares-settings-debian'"'"'" { print "      - '"'"'calamares'"'"'" }
+    $0 == "      - '"'"'calamares-settings-debian'"'"'" {
+        print "      - '"'"'calamares'"'"'"
+        print "      - '"'"'live-boot-initramfs-tools'"'"'"
+    }
 ' "$packages" > "$packages.bootkit"
 cat "$packages.bootkit" > "$packages"
 rm "$packages.bootkit"

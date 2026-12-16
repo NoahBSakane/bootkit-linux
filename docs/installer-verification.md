@@ -1,6 +1,6 @@
 # 統合 ISO のインストール検証
 
-実行担当が QEMU で行う検証。単体試験の偽 mount では、initrd 内の道具・実 squashfs・パッケージ整合性は検証できない。2026-10-29 に、amd64(UEFI)・arm64(UEFI)の icewm・lxqt・cli と、amd64 の `bootkit.flavor=` なしの導入を実施した。結果は末尾の『結果(2026-10-29)』。下の手順のうち、amd64 BIOS の導入・Calamares・フレーバーの未知の値・層の欠落・mount 失敗の異常系は未実施。
+実行担当が QEMU で行う検証。単体試験の偽 mount では、initrd 内の道具・実 squashfs・パッケージ整合性は検証できない。2026-10-29 に、amd64(UEFI)・arm64(UEFI)の icewm・lxqt・cli と、amd64 の `bootkit.flavor=` なしの導入を実施した。結果は『結果(2026-10-29)』。2026-12-16 に amd64 BIOS の導入と Calamares の導入を実施した。結果は末尾の『結果(2026-12-16)』。下の手順のうち、フレーバーの未知の値・層の欠落・mount 失敗の異常系は未実施。
 
 ## 対象と隔離
 
@@ -63,5 +63,22 @@ cli は icewm・startlxqt が無い。
 - cli の導入では `bootkit-layer:` の行が出ない(層なしの表明の行は無い)。
 - 導入システムの `/proc/cmdline` に `bootkit.flavor=` は無い(導入システム独自の cmdline のため)。
 
-未実施は amd64 BIOS(syslinux)での導入、実機(Ventoy からの起動)、
+この時点の未実施は amd64 BIOS(syslinux)での導入、実機(Ventoy からの起動)、
 Calamares、フレーバーの未知の値・層の欠落・mount 失敗の異常系。
+
+## 結果(2026-12-16)
+
+CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ)で導入した。
+
+- amd64 BIOS、icewm、mataPad の preseed、3 台の RAID 1:
+  - 修正前は grub-installer が終了 1 で失敗した。grub-pc を入れる前の `dpkg -P` が、診断層の署名付き GRUB(Protected)と、それに依存する shim で止まっていた。mataPad の層には EFI の GRUB が無いので失敗しない。
+  - 導入中に `post-base-installer.d/50bootkit-bios-grub` で shim 一式と署名付き GRUB を外すようにした(`tests/test-bios-grub.sh`)。
+  - 修正後の ISO では GRUB が 3 台すべてに入り、ディスクだけで起動した。`/dev/md0` は clean で、ログイン画面まで出た。
+  - 導入中に hw-detect の `50install-firmware` が終了 1 を返した警告が出たが、導入は続いた(未調査)。
+- amd64 BIOS、Calamares(lxqt、ディスク全体を消去、MBR):
+  - GUI を最後まで操作して導入し、ディスクから起動して SDDM から LXQt にログインした。導入器のアイコンは無い。
+  - 導入先に Calamares 本体と設定、ssh-on、bootkit-safe、`/usr/lib/bootkit`、survey の自動起動、`modprobe.d/local.conf` は無い。survey の道具と startlxqt はある。
+  - 修正前は initrd に `scripts/live` が残っていた。Calamares の削除一覧に `live-boot-initramfs-tools` を足した。
+  - BIOS の導入先に grub-pc と EFI の GRUB・shim が並んで入るのは Debian の Calamares の動作のまま(起動に影響なし)。
+
+未実施は実機(Ventoy からの起動)と、フレーバーの未知の値・層の欠落・mount 失敗の異常系。

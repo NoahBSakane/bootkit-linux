@@ -139,6 +139,11 @@ apply_layer() (
     cd / || exit 1
     log 'layer applied (offline)'
 )
+# The Live-only toram override would stay after live-installer purges live-boot.
+toram=$target/usr/lib/live/boot/9995-bootkit-toram.sh
+if ! rm -f "$toram"; then
+    printf '%s\n' "bootkit-layer: WARNING: cannot remove $toram" >&2
+fi
 case "$flavor" in
     icewm|lxqt)
         if apply_layer diag; then apply_layer "$flavor" || :; fi

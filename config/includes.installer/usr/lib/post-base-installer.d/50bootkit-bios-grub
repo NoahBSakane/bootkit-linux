@@ -1,0 +1,27 @@
+#!/bin/sh
+# amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を dpkg -P で外す。
+# diag 層には grub-efi-amd64-bin の推奨で署名付き GRUB と shim が入っている。
+# grub-efi-amd64-signed は保護付きで、shim-signed は grub-efi-amd64-bin に依存するため、
+# その purge が失敗して GRUB が入らない。先に shim と署名付き GRUB を外し、grub-installer の purge を通す。
+# 判定は grub-installer と同じく archdetect による。外せなくても導入は止めず、grub-installer に任せる。
+set -u
+target=${BOOTKIT_TARGET:-/target}
+arch=${BOOTKIT_ARCH:-$(archdetect)}
+ignore_uefi=${BOOTKIT_IGNORE_UEFI:-/var/lib/partman/ignore_uefi}
+case $arch in
+    amd64/efi) [ -f "$ignore_uefi" ] || exit 0 ;;
+    amd64/*) ;;
+    *) exit 0 ;;
+esac
+pkgs=
+for pkg in shim-signed shim-helpers-amd64-signed shim-signed-common shim-unsigned grub-efi-amd64-signed; do
+    if [ -f "$target/var/lib/dpkg/info/$pkg.list" ] || [ -f "$target/var/lib/dpkg/info/$pkg:amd64.list" ]; then
+        pkgs="$pkgs $pkg"
+    fi
+done
+[ -n "$pkgs" ] || exit 0
+# shellcheck disable=SC2086  # パッケージ名は空白を含まない
+if ! in-target dpkg --purge --force-remove-protected $pkgs; then
+    echo 'bootkit: WARNING: could not purge the UEFI boot packages before installing grub-pc' >&2
+fi
+exit 0

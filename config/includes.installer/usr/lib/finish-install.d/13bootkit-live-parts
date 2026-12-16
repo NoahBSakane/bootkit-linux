@@ -1,0 +1,16 @@
+#!/bin/sh
+# live-installer の 14remove-live-packages が Live のパッケージを消して initramfs を作り直す前に、
+# bootkit の Live 用の部品を導入先から消す。導入は止めない。
+set -u
+target=${BOOTKIT_TARGET:-/target}
+remove=${BOOTKIT_REMOVE_LIVE_PARTS:-/usr/lib/bootkit/remove-live-parts}
+# Calamares は LXQt 層のインストーラー。live-installer が消すのは設定のパッケージだけ。
+if [ -f "$target/var/lib/dpkg/info/calamares.list" ]; then
+    if ! in-target apt-get --yes purge calamares calamares-settings-debian; then
+        echo 'bootkit: WARNING: could not purge calamares from the target' >&2
+    fi
+fi
+if ! "$remove" "$target"; then
+    echo 'bootkit: WARNING: could not remove every Live-only part from the target' >&2
+fi
+exit 0

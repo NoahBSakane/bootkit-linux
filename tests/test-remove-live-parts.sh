@@ -112,7 +112,7 @@ for case in calamares plain in-target-fail remove-fail; do
     esac
     [ "$case" != in-target-fail ] || grep -q 'could not purge calamares' "$WORK/output" || fail 'in-target-fail: 警告がない'
 done
-[ -x "$remove" ] && [ -x "$finish" ] || fail '実行権限がない'
+if [ ! -x "$remove" ] || [ ! -x "$finish" ]; then fail '実行権限がない'; fi
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$remove" "$finish" "$0"
 fi

@@ -127,6 +127,8 @@ Live の全フレーバーで、SSH サーバーは既定では起動しない�
 
 GitHub の Actions の `build-iso` を対象の枝を指定して手動で実行する(`workflow_dispatch`)か、`auto/` と `config/` を変更して main に push する。成果物の ISO と `SHA256SUMS` が、アーティファクトに 30 日保管される。
 
+この2つの実行では、amd64・arm64 の ISO を、枝ごとに固定のタグ `ci-<枝の名前>`(`/` などは `-` に置き換える。例: `ci-main`、`ci-work-matapad-layers`)のプレリリースにも置く。実行のたびに前の Release とタグを消して置き換え、最新の Release の扱いにはしない。アーティファクトの取得先のホストは実行ごとに変わるが、Release の取得先は一定なので、通信先を絞った環境からはこちらを使う。分割と結合の手順は下の『リリース』と同じ。リポジトリが公開なので、この ISO も誰でも取得できる。
+
 手元で作る場合は、Debian 13 の amd64 の環境(仮想マシンやコンテナ)で、`live-build`・`debootstrap`・`xorriso`・`syslinux` などを入れ、`./auto/config && ./auto/build` を実行する。特権つき Linux コンテナで overlayfs・SquashFS・loop マウントが必要。統合版の容量と時間は初回 CI で測定する。従来の単独版の必要容量は適用できない。
 
 ## リリース

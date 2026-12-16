@@ -130,3 +130,53 @@ jobs:
             SHA256SUMS
             build.log
           retention-days: 30
+
+  # 試験用の ISO を、枝ごとに固定のタグ ci-<枝> のプレリリースへ割って置く。
+  # Artifact の取得先ホストは実行ごとに変わるが、Release の取得先は一定。
+  # 正式版は release.yml がタグから作るので、そこから呼ばれたときは置かない。
+  publish:
+    needs: build
+    # release.yml から呼ばれたときは ref が渡り、呼び出し元の event_name が見えるので ref で見分ける。
+    if: ${{ !inputs.ref && (github.event_name == 'workflow_dispatch' || github.event_name == 'push') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    concurrency:
+      group: ci-release-${{ github.ref_name }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BRANCH: ${{ github.ref_name }}
+      BUILD_COMMIT: ${{ github.sha }}
+      BUILD_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Free disk space for both ISOs and their parts
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bootkit-linux-iso-*
+          path: artifacts
+      - name: Split the ISOs
+        run: sh scripts/release-assets.sh artifacts release-assets "$BUILD_COMMIT" "$BUILD_RUN_URL" release-notes.md
+      - name: Replace the rolling pre-release of this branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag=ci-$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9._-' '-')
+          git check-ref-format "refs/tags/$tag"
+          {
+            printf '試験用の自動ビルド(枝 `%s`)。実行のたびに置き換わる。\n\n' "$BRANCH"
+            cat release-notes.md
+          } > ci-notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            gh release delete "$tag" --yes --cleanup-tag
+          fi
+          gh release create "$tag" --target "$BUILD_COMMIT" --prerelease --latest=false \
+            --title "CI build: $BRANCH" --notes-file ci-notes.md -- release-assets/*

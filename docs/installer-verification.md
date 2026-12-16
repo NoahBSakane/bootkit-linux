@@ -18,7 +18,7 @@ amd64 BIOS、amd64 UEFI、arm64 UEFI のそれぞれで、icewm・lxqt・cli の
 
 ## Calamares と異常系
 
-LXQt の Live セッションから、同じ隔離条件で Calamares を起動する。`/etc/calamares/modules/unpackfs.conf` の3エントリーとログの展開順(基本 → diag → LXQt)を確認する。導入後は上と同じ再起動・dpkg・apt・GUI の確認を行う。
+LXQt の Live セッションから、同じ隔離条件で Calamares を起動する。`/etc/calamares/modules/unpackfs.conf` の3エントリーとログの展開順(基本 → diag → LXQt)を確認する。導入先に `calamares` と `/etc/calamares`、`bootkit-safe` の部品、`ssh-on` が残っていないことも確認する。導入後は上と同じ再起動・dpkg・apt・GUI の確認を行う。
 
 d-i は別の空ディスクで、引数なし、cli、未知の値では基本層と diag 層を順にコピーすることを確認する。引数を外す試験以外では installer のほかの引数を保つ。層の欠落やマウント失敗時は理由を表示し、終了コード 0 で継続することを確認する。diag 層で失敗した場合は GUI 層のコピーを省く。whiteout/opaque は ISO ビルド時に拒否されるため、実インストール試験用の通常 ISO に混入させない。
 

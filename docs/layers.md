@@ -31,6 +31,8 @@ d-i の live-installer は `/cdrom/live/filesystem.squashfs` をコピーする�
 
 LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本層・diag 層・LXQt 層の順に展開する。後ろの2層は d-i の除外パスに加えて `/var/log` も除外する。
 
+導入先には Live 用の bootkit の部品を残さない。対象は安全モードの `bootkit-safe`(init-top スクリプト・initramfs hook・それを依存に書いた `init-top/udev` の上書き)、toram の `9995-bootkit-toram.sh`、Live 用の `ssh-on`、検査モードの自動起動(`bootkit-survey.service`・tty1 の自動ログイン・`bootkit-survey-session`)、bootkit が置く Calamares の設定。検査の道具 `survey` と `hw-*` は導入先でも使えるように残す。削除は `config/includes.installer/usr/lib/bootkit/remove-live-parts` が行う。d-i では `finish-install.d/13bootkit-live-parts` が、live-installer の `14remove-live-packages` による `live-boot` などの削除と initramfs の再生成より前に実行する。Calamares 本体が導入先にあれば、同じ手順で purge する。LXQt の Calamares では、同じスクリプトを `shellprocess@bootkit-live-parts` として `initramfscfg` の直前に実行し、`packages` の削除一覧に `calamares` を加える。差し込み位置が `calamares-settings-debian` の設定で一つに定まらない場合はビルドを止める。どちらの経路でも、削除に失敗しても導入は続ける。
+
 ## 検証
 
 `make test` は module の名前・順序、ブート設定、導入フックのコピー順と属性の引き継ぎを検査する。ISO のビルドでは Live の各構成を実イメージで再構成し、通常導入・フレーバー指定なし・mataPad も導入フックで別々に再現する。各構成で dpkg の登録一覧、`dpkg --audit` の無出力、`apt-get check` の終了コード 0 を検査する。CI を手動で実行して `compare_reference` を有効にした場合は、通常構成の登録パッケージ名を基準コミット `2725ad8` の同じアーキテクチャでのビルドと照合する。

@@ -100,8 +100,14 @@ run() {
     : > "$IMAGES"
     : > "$WORK/syslog"
     printf '%s\n' "$1" > "$WORK/cmdline"
+    # The base copy brings the Live-only toram override; live-boot's own files stay for dpkg.
+    mkdir -p "$WORK/target/usr/lib/live/boot"
+    printf 'toram\n' > "$WORK/target/usr/lib/live/boot/9995-bootkit-toram.sh"
+    printf 'main\n' > "$WORK/target/usr/lib/live/boot/9990-main.sh"
     sh "$script" > "$WORK/output" 2>&1 || fail 'hook stopped installer'
     [ -z "$(ls -A "$WORK/tmp")" ] || fail 'workspace/mount not cleaned'
+    [ ! -e "$WORK/target/usr/lib/live/boot/9995-bootkit-toram.sh" ] || fail "toram override left on target for $1"
+    [ -f "$WORK/target/usr/lib/live/boot/9990-main.sh" ] || fail 'live-boot file removed'
 }
 mkdir -p "$DIAG/usr/bin" "$DIAG/var/lib/dpkg" "$WORK/target/var/lib/dpkg"
 mkdir -p "$DIAG/var/log/sysstat"

@@ -41,7 +41,7 @@ trixie の索引で確認した live-build は `1:20250505+deb13u1`。その [De
 
 そのため `config/archives/` に forky を置かず、通常のパッケージ一覧では `clonezilla`・`partclone` を trixie から入れる。`auto/flavor diag` は amd64・arm64 向けの diag 層を生成する際に `0400-forky-clonezilla.hook.chroot` を生成する。対象名は `config/forky-packages.txt` だけで管理し、hook の処理本体は `auto/forky-hook.sh` に置く。
 
-hook 内だけで forky の取得元と pin を追加する。既定優先度は 100、限定リストだけ 990 とし、`apt-get update` の後に `apt-get install -y -t forky` に一覧の名前を渡す。導入後は、各パッケージの dpkg の版が `apt-cache policy` の forky の版と一致することを検査する。`-t` による依存先への波及も検出するため、`libc6`・`libc-bin`・`libsystemd0`・`libudev1`・`systemd`・`udev`・`apt`・`dpkg` の導入前後の版が同一であることを確認し、違えばビルドを止める。
+hook 内だけで forky の取得元と pin を追加する。既定優先度は 100、限定リストだけ 990 とし、`apt-get update` の後に `apt-get install -y` に一覧の名前を渡す。`-t forky` は付けない。付けると依存先も forky が候補になり、2026-12-15 の CI ビルドでは `ntfs-3g`・`libgcrypt20`・`libgpg-error0`・`libisal2` などまで forky から入った。導入後は、各パッケージの dpkg の版が `apt-cache policy` の forky の版と一致することを検査する。限定リスト以外で新しく入ったか版が変わったパッケージは、その版に forky 以外の取得元があることを確かめ、forky だけの版ならビルドを止める。あわせて `libc6`・`libc-bin`・`libsystemd0`・`libudev1`・`systemd`・`udev`・`apt`・`dpkg` の導入前後の版が同一であることを確認し、違えばビルドを止める。
 
 終了時の trap は、成功・失敗のどちらでも取得元・pin・forky の索引を削除し、`apt-get update` と `apt-get clean` を実行する。後始末が失敗した場合もビルドを失敗させる。hook 終了後は forky を APT の取得元に残さない。
 
@@ -54,7 +54,7 @@ sh tests/test-forky-hook.sh
 python3 -B tests/test-forky-deps.py
 ```
 
-公開索引は更新されるため、版の固定ではなく対象名の限定である。検査は現在の公開索引で行い、取得不能時の終了コードは 77。索引を再利用する場合は `sh tests/check-package-lists.sh CACHE_DIR`。新しいディレクトリを指定すると索引を更新する。フレーバーの検査は全 6 構成の hook 生成と構文、別スイートの常設禁止を検査する。hook の試験では偽の APT を使い、pin 100 / 990、正常更新、更新なし、基盤の版の変更、取得・導入・照合・後始末の失敗を区別し、いずれでも取得元・pin・索引の削除と clean の実行を検査する。
+公開索引は更新されるため、版の固定ではなく対象名の限定である。検査は現在の公開索引で行い、取得不能時の終了コードは 77。索引を再利用する場合は `sh tests/check-package-lists.sh CACHE_DIR`。新しいディレクトリを指定すると索引を更新する。フレーバーの検査は全 6 構成の hook 生成と構文、別スイートの常設禁止を検査する。hook の試験では偽の APT を使い、pin 100 / 990、対象リリース指定がないこと、正常更新、更新なし、基盤の版の変更、限定リスト外の forky への波及、取得・導入・照合・後始末の失敗を区別し、いずれでも取得元・pin・索引の削除と clean の実行を検査する。
 
 ## 索引の出典
 

@@ -63,6 +63,18 @@ case "$*" in
         version=1
         if [ "$MOCK_CASE" = base-changed ] && [ -e "$MOCK_ROOT/installed" ]; then version=2; fi
         printf 'libc6 %s\n' "$version"
+        # 引数がパッケージ名を含まないときは、導入済み全体の一覧を返す。
+        if [ "$#" -eq 2 ]; then
+            printf 'coreutils 1\n'
+            if [ -e "$MOCK_ROOT/installed" ]; then
+                sed -e '/^#/d' -e '/^$/d' -e 's/$/ 2/' "$MOCK_PACKAGES"
+                # 依存として新しく入る trixie の版は許す。
+                printf 'libisal2:amd64 1\n'
+                [ "$MOCK_CASE" != spill ] || printf 'libgcrypt20:amd64 2\n'
+            else
+                sed -e '/^#/d' -e '/^$/d' -e 's/$/ 1/' "$MOCK_PACKAGES"
+            fi
+        fi
         ;;
     *)
         if [ "$MOCK_CASE" = unchanged ]; then printf 1; else printf 2; fi
@@ -81,8 +93,9 @@ printf '%s\n' "$2:" '  Installed: 2' '  Candidate: 2' '  Version table:' \
 STUB
 chmod +x bin/apt-get bin/apt-config bin/dpkg-query bin/apt-cache
 MOCK_ROOT=$WORK
-export MOCK_ROOT
-for MOCK_CASE in success layer-apt unchanged base-changed update-fail install-fail policy-fail cleanup-fail; do
+MOCK_PACKAGES=$HERE/config/forky-packages.txt
+export MOCK_ROOT MOCK_PACKAGES
+for MOCK_CASE in success layer-apt unchanged base-changed spill update-fail install-fail policy-fail cleanup-fail; do
     export MOCK_CASE
     APT_CONFIG=
     if [ "$MOCK_CASE" = layer-apt ]; then
@@ -116,5 +129,13 @@ for r in records:
 PYTHON
     if [ "$MOCK_CASE" = unchanged ]; then grep -q 'forky version was not installed' output.log; fi
     if [ "$MOCK_CASE" = base-changed ]; then grep -q 'Protected package versions changed' output.log; fi
+    if [ "$MOCK_CASE" = spill ]; then
+        grep -Fq 'Packages outside the forky list came from forky: libgcrypt20:amd64=2' output.log || fail 'spill: forky への波及を検出しなかった'
+        ! grep -q 'libisal2' output.log || fail 'spill: trixie の依存を波及と誤検出した'
+    fi
+    if [ -e installed ]; then
+        # 対象リリースを指定すると依存先まで forky が候補になるため、指定しない。
+        ! grep '^install ' log | grep -Eq -- '(^| )(-t|--target-release)( |=|$)' || fail "$MOCK_CASE: install に対象リリース指定がある"
+    fi
     printf 'PASS: %s (取得元・pin・索引を除去、clean 実行)\n' "$MOCK_CASE"
 done

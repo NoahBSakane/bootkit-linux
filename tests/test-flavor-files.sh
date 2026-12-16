@@ -165,11 +165,13 @@ assert 'set -- ' + ' '.join(allowed) + '\n' in hook
 for expected in ('set -e', 'trap cleanup 0', "trap 'exit 1' HUP INT TERM",
                  'rm -f "$source_file" "$pin_file"',
                  "'Package: *' 'Pin: release n=forky' 'Pin-Priority: 100'",
-                 'Pin-Priority: 990', 'apt-get install -y -t forky "$@"',
+                 'Pin-Priority: 990', 'apt-get install -y "$@"',
+                 'Packages outside the forky list came from forky',
                  'before=$(dpkg-query', 'after=$(dpkg-query',
                  'if [ "$before" != "$after" ]; then',
                  "protected='libc6 libc-bin libsystemd0 libudev1 systemd udev apt dpkg'"):
     assert expected in hook, f'hook に {expected} がない'
+assert 'apt-get install -y -t' not in hook, '対象リリース指定で依存先まで forky になる'
 assert '|| :' not in hook
 PYTHON
     forky_hook=diag/config/hooks/live/0400-forky-clonezilla.hook.chroot

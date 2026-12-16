@@ -9,7 +9,10 @@ rm -f config/package-lists/lxqt.list.chroot config/package-lists/icewm.list.chro
     config/hooks/live/0200-icewm-keys.hook.chroot \
     config/includes.chroot/usr/local/bin/kbd-toggle config/includes.chroot/usr/local/bin/ime-on
 rm -rf config/includes.chroot/etc/skel
-rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf
+rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf \
+    config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf \
+    config/includes.chroot/usr/lib/bootkit/remove-live-parts \
+    config/hooks/live/0250-calamares-live-parts.hook.chroot
 case "$FLAVOR" in
 	cli) ;;
 	diag)
@@ -86,6 +89,51 @@ unpack:
           - "/var/lib/apt/lists"
           - "/var/log"
 EOF
+        # 導入先に Live 用の部品と Calamares 本体を残さない。Debian Installer 側は
+        # finish-install.d/13bootkit-live-parts が同じスクリプトを使う。
+        mkdir -p config/includes.chroot/usr/lib/bootkit
+        cp "$source_dir/config/includes.installer/usr/lib/bootkit/remove-live-parts" \
+            config/includes.chroot/usr/lib/bootkit/remove-live-parts
+        chmod +x config/includes.chroot/usr/lib/bootkit/remove-live-parts
+        cat > config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf <<'EOF'
+---
+dontChroot: true
+timeout: 60
+script:
+    - command: "/usr/lib/bootkit/remove-live-parts ${ROOT}"
+EOF
+        cat > config/hooks/live/0250-calamares-live-parts.hook.chroot <<'EOF'
+#!/bin/sh
+# calamares-settings-debian の設定に、Live 用の部品を消す手順と Calamares 本体の削除を足す。
+# 書式が変わって差し込み位置が一つに定まらなければ、ビルドを止める。
+set -eu
+settings=/etc/calamares/settings.conf
+packages=/etc/calamares/modules/packages.conf
+[ "$(grep -c '^sequence:$' "$settings")" = 1 ]
+[ "$(grep -c '^  - initramfscfg$' "$settings")" = 1 ]
+if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
+[ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
+awk '
+    $0 == "sequence:" {
+        print "instances:"
+        print "- id: bootkit-live-parts"
+        print "  module: shellprocess"
+        print "  config: shellprocess-bootkit-live-parts.conf"
+        print ""
+    }
+    $0 == "  - initramfscfg" { print "  - shellprocess@bootkit-live-parts" }
+    { print }
+' "$settings" > "$settings.bootkit"
+cat "$settings.bootkit" > "$settings"
+rm "$settings.bootkit"
+awk '
+    { print }
+    $0 == "      - '"'"'calamares-settings-debian'"'"'" { print "      - '"'"'calamares'"'"'" }
+' "$packages" > "$packages.bootkit"
+cat "$packages.bootkit" > "$packages"
+rm "$packages.bootkit"
+EOF
+        chmod +x config/hooks/live/0250-calamares-live-parts.hook.chroot
 		;;
 	icewm)
 		mkdir -p config/package-lists config/hooks/live \

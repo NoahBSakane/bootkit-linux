@@ -153,6 +153,9 @@ build_layer() {
         icewm)
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0200-icewm-keys.hook.chroot"
             ;;
+        lxqt)
+            chroot "$merged" /bin/sh < "$dir/config/hooks/live/0250-calamares-live-parts.hook.chroot"
+            ;;
     esac
     chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot
     # status is the full package database for this exact stack. The rest of

@@ -11,7 +11,7 @@ Noah の指示(2026-12-16): IceWM の失敗を直し、Calamares も確かめる
 - `15a8719`: Calamares の `packages` の削除一覧に `live-boot-initramfs-tools` を足す。足す前は導入先の initrd に `scripts/live` が残っていた。
 - `3166651`: build-iso に `publish` の段を追加。push と手動実行のとき、両 ISO を `scripts/release-assets.sh` で 1900M ごとに割り、枝ごとの先行版 `ci-<枝>`(例: `ci-main`、`ci-work-matapad-layers`)を毎回作り直して置く。latest にはしない。release.yml から呼ばれたときは動かない。
 - `1d0c0e7`: `docs/installer-verification.md` に『結果(2026-12-16)』を追加。README と `docs/layers.md` も更新済み。
-- main へ `8930a30` としてマージ。
+- main へ `8930a30` としてマージ。main の build-iso(実行 49848775763)は publish まで成功し、先行版 `ci-main` に両 ISO が 3 分割で置かれた。
 
 ### 取得の手順(固定の URL)
 

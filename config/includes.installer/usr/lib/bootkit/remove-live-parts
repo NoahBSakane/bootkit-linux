@@ -26,6 +26,19 @@ udev=$root/etc/initramfs-tools/scripts/init-top/udev
 if [ -f "$udev" ] && grep -q '^PREREQS=".*bootkit-safe.*"$' "$udev"; then
     rm -f "$udev" || status=1
 fi
+# Debian Installer は起動引数の bootkit.flavor= をモジュールの引数と見なし、
+# modprobe.d/local.conf に「options bootkit ...」として写す。その行を消し、
+# installer が書いた見出しだけが残ったらファイルごと消す。
+conf=$root/etc/modprobe.d/local.conf
+if [ -f "$conf" ] && grep -q '^options bootkit ' "$conf"; then
+    grep -v '^options bootkit ' "$conf" > "$conf.bootkit"
+    if grep -qv -e '^#' -e '^$' "$conf.bootkit"; then
+        cat "$conf.bootkit" > "$conf" || status=1
+        rm -f "$conf.bootkit"
+    else
+        rm -f "$conf" "$conf.bootkit" || status=1
+    fi
+fi
 # 空になったディレクトリだけを消す。
 for dir in etc/systemd/system/getty@tty1.service.d etc/calamares/modules etc/calamares usr/lib/bootkit; do
     rmdir "$root/$dir" 2>/dev/null || :

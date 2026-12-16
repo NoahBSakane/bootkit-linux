@@ -35,6 +35,9 @@ make_root() {
     ln -s ../bootkit-survey.service "$root/etc/systemd/system/multi-user.target.wants/bootkit-survey.service"
     ln -s ../other.service "$root/etc/systemd/system/multi-user.target.wants/other.service"
     printf '%s\n' '#!/bin/sh' 'PREREQS=" bootkit-safe"' > "$root/etc/initramfs-tools/scripts/init-top/udev"
+    mkdir -p "$root/etc/modprobe.d"
+    printf '%s\n' '# Local module settings' '# Created by the Debian installer' '' \
+        'options bootkit flavor=matapad' > "$root/etc/modprobe.d/local.conf"
 }
 check_removed() {
     root=$1
@@ -43,6 +46,8 @@ check_removed() {
     done
     [ ! -L "$root/etc/systemd/system/multi-user.target.wants/bootkit-survey.service" ] || fail 'survey の有効化リンクが残った'
     [ ! -e "$root/etc/initramfs-tools/scripts/init-top/udev" ] || fail 'bootkit-safe を前提にした udev の上書きが残った'
+    [ ! -e "$root/etc/modprobe.d/local.conf" ] || fail 'options bootkit だけの modprobe 設定が残った'
+    [ ! -e "$root/etc/modprobe.d/local.conf.bootkit" ] || fail '作業用の modprobe 設定が残った'
     for dir in etc/systemd/system/getty@tty1.service.d etc/calamares usr/lib/bootkit; do
         [ ! -e "$root/$dir" ] || fail "空の $dir が残った"
     done
@@ -68,6 +73,14 @@ sh "$remove" "$WORK/root"
 [ -f "$WORK/root/etc/initramfs-tools/scripts/init-top/udev" ] || fail '利用者の udev の上書きを消した'
 [ -f "$WORK/root/etc/systemd/system/getty@tty1.service.d/autologin.conf" ] || fail 'getty のほかの設定を消した'
 [ -f "$WORK/root/etc/calamares/branding.desc" ] || fail 'Calamares のほかのファイルを消した'
+
+# modprobe 設定にほかのモジュールの行があれば、bootkit の行だけを消してファイルを残す。
+make_root "$WORK/root"
+printf '%s\n' 'options snd_hda_intel power_save=0' >> "$WORK/root/etc/modprobe.d/local.conf"
+sh "$remove" "$WORK/root" || fail 'modprobe 設定の書き換えで失敗した'
+grep -qx 'options snd_hda_intel power_save=0' "$WORK/root/etc/modprobe.d/local.conf" || fail 'ほかのモジュールの設定を消した'
+if grep -q 'bootkit' "$WORK/root/etc/modprobe.d/local.conf"; then fail 'options bootkit の行が残った'; fi
+[ ! -e "$WORK/root/etc/modprobe.d/local.conf.bootkit" ] || fail '作業用の modprobe 設定が残った'
 
 # 導入先がなければ失敗する。
 if sh "$remove" "$WORK/missing" 2>/dev/null; then fail '存在しない導入先で成功した'; fi

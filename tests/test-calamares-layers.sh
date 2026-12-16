@@ -46,7 +46,8 @@ done
 # Run the generated hook against a small copy of the Debian settings files.
 fixture=$WORK/fixture
 mkdir -p "$fixture/modules"
-sed "s#/etc/calamares#$fixture#g" "$WORK/0250.hook" > "$WORK/0250-local.hook"
+# The hook runs from inside the fixture so that the path may hold spaces.
+sed "s#/etc/calamares#.#g" "$WORK/0250.hook" > "$WORK/0250-local.hook"
 write_fixture() {
     cat > "$fixture/settings.conf" <<'EOF'
 ---
@@ -73,7 +74,7 @@ operations:
 EOF
 }
 write_fixture
-sh "$WORK/0250-local.hook"
+(cd "$fixture" && sh "$WORK/0250-local.hook")
 python3 - "$fixture" <<'PY2'
 import sys
 import yaml
@@ -87,17 +88,17 @@ packages = yaml.safe_load(open(root + '/modules/packages.conf'))
 assert packages['operations'][0]['remove'] == [
     'live-boot', 'calamares-settings-debian', 'calamares']
 PY2
-if sh "$WORK/0250-local.hook" 2>/dev/null; then
+if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ran twice' >&2; exit 1
 fi
 write_fixture
 sed -i '/initramfscfg/d' "$fixture/settings.conf"
-if sh "$WORK/0250-local.hook" 2>/dev/null; then
+if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ignored a missing initramfscfg' >&2; exit 1
 fi
 write_fixture
 sed -i "/calamares-settings-debian/d" "$fixture/modules/packages.conf"
-if sh "$WORK/0250-local.hook" 2>/dev/null; then
+if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ignored a missing package entry' >&2; exit 1
 fi
 grep -q '0250-calamares-live-parts.hook.chroot' "$HERE/auto/layers" ||

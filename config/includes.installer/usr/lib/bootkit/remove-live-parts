@@ -1,0 +1,46 @@
+#!/bin/sh
+# 導入先から bootkit の Live 用の部品を消す。Debian Installer の finish-install と
+# Calamares の shellprocess が、導入先のルートを引数に渡して呼ぶ。BusyBox でも動く書き方にする。
+set -u
+root=${1:?usage: remove-live-parts ROOT}
+[ -d "$root" ] || { echo "remove-live-parts: no such root: $root" >&2; exit 1; }
+status=0
+for path in \
+    usr/lib/live/boot/9995-bootkit-toram.sh \
+    etc/initramfs-tools/scripts/init-top/bootkit-safe \
+    etc/initramfs-tools/hooks/bootkit-safe \
+    usr/local/bin/ssh-on \
+    usr/local/bin/bootkit-survey-session \
+    etc/systemd/system/bootkit-survey.service \
+    etc/systemd/system/multi-user.target.wants/bootkit-survey.service \
+    etc/systemd/system/getty@tty1.service.d/survey.conf \
+    etc/calamares/modules/unpackfs.conf \
+    etc/calamares/modules/shellprocess-bootkit-live-parts.conf \
+    usr/lib/bootkit/remove-live-parts
+do
+    rm -f "$root/$path" || status=1
+done
+# bootkit-safe の initramfs hook が、prereqs に bootkit-safe を足した udev の起動スクリプトを
+# ローカルの上書きとして置く。残すとパッケージの udev の更新を隠すため、その写しだけを消す。
+udev=$root/etc/initramfs-tools/scripts/init-top/udev
+if [ -f "$udev" ] && grep -q '^PREREQS=".*bootkit-safe.*"$' "$udev"; then
+    rm -f "$udev" || status=1
+fi
+# Debian Installer は起動引数の bootkit.flavor= をモジュールの引数と見なし、
+# modprobe.d/local.conf に「options bootkit ...」として写す。その行を消し、
+# installer が書いた見出しだけが残ったらファイルごと消す。
+conf=$root/etc/modprobe.d/local.conf
+if [ -f "$conf" ] && grep -q '^options bootkit ' "$conf"; then
+    grep -v '^options bootkit ' "$conf" > "$conf.bootkit"
+    if grep -qv -e '^#' -e '^$' "$conf.bootkit"; then
+        cat "$conf.bootkit" > "$conf" || status=1
+        rm -f "$conf.bootkit"
+    else
+        rm -f "$conf" "$conf.bootkit" || status=1
+    fi
+fi
+# 空になったディレクトリだけを消す。
+for dir in etc/systemd/system/getty@tty1.service.d etc/calamares/modules etc/calamares usr/lib/bootkit; do
+    rmdir "$root/$dir" 2>/dev/null || :
+done
+exit "$status"

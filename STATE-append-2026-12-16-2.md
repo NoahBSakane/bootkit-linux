@@ -29,7 +29,8 @@ Noah の指示(2026-12-16): bootkit-safe など、導入先に残る Live 用の
 - mataPad の無人導入(USB 設定あり): 約 31 分で完了。導入先の `/etc/initramfs-tools/scripts/init-top` と `hooks` は空で、`bootkit-safe` と `udev` の上書きはない。`ssh-on`・`/usr/lib/live`・`/usr/lib/bootkit`・`/etc/calamares` もない。導入先の initrd に bootkit の部品はなく、`init-top/udev` はパッケージの物(PREREQS は空)。ホスト名は `mataPad`。
 - IceWM(`bootkit.flavor=icewm`、mataPad の preseed を流用): 検査の自動起動の部品(サービス・有効化リンク・tty1 の drop-in・`bootkit-survey-session`)と `ssh-on` が消え、`survey`・`hw-*` は残った。initrd に bootkit の部品はない。
   - この組み合わせ(BIOS・RAID 1・汎用 IceWM 層)では GRUB の導入に失敗したため、`grub-installer/skip=true` で GRUB を省いて導入先だけを調べた。mataPad 層は `grub-pc` を足しているので影響しない。
-- 上の 2 回の導入先には `options bootkit flavor=...` が残っていた。`96ad14e` で消すようにし、その CI(実行 49746122373)は amd64・arm64 とも成功。成果物の取得先 `productionresultssa30.blob.core.windows.net` が許可されていないため、この ISO での QEMU 導入は行っていない。
+- 上の 2 回の導入先には `options bootkit flavor=...` が残っていた。`96ad14e` で消すようにし、その CI(実行 49746122373)は amd64・arm64 とも成功。amd64 の ISO の sha256 は `33f2235c747385cba3152664c9537d1ddf03634b8b9819cbc0dc6b85c7c99624` で `SHA256SUMS` と一致。取得先 `productionresultssa30.blob.core.windows.net` は Noah が追加。
+- `96ad14e` の ISO で mataPad の無人導入(USB 設定あり)をやり直した。質問は 0 回で約 31 分。導入先に `/etc/modprobe.d/local.conf` はなく(`options bootkit` の行だけだったためファイルごと消えた)、initrd にも bootkit への言及はない。`init-top`・`hooks` は空、`ssh-on`・`/usr/lib/live`・`/usr/lib/bootkit`・`/etc/calamares` もない。ホスト名は `mataPad`。
 - 2 台を同時に導入すると、RAID の初期同期の零書き込みで qcow2 が膨らみ、一時領域が尽きた。`detect-zeroes=unmap,discard=unmap` を付けると疎に保てた。
 
 ### 未確認

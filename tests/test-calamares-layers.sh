@@ -86,7 +86,7 @@ assert settings['sequence'][1]['exec'] == [
     'packages', 'plymouthcfg', 'shellprocess@bootkit-live-parts', 'initramfscfg', 'initramfs']
 packages = yaml.safe_load(open(root + '/modules/packages.conf'))
 assert packages['operations'][0]['remove'] == [
-    'live-boot', 'calamares-settings-debian', 'calamares']
+    'live-boot', 'calamares-settings-debian', 'calamares', 'live-boot-initramfs-tools']
 PY2
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ran twice' >&2; exit 1

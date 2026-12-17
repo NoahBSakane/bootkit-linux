@@ -35,6 +35,10 @@ cat > "$WORK/bin/poweroff" <<'STUB'
 #!/bin/sh
 printf 'poweroff\n' >> "$WORK/calls"
 STUB
+cat > "$WORK/bin/anna-install" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$WORK/anna"
+STUB
 cat > "$WORK/bin/mdadm" <<'STUB'
 #!/bin/sh
 printf 'mdadm %s\n' "$*" >> "$WORK/calls"
@@ -188,6 +192,9 @@ for top in lib lib64 bin sbin; do
     [ ! -e "$installer/$top" ] || { echo "FAIL: includes.installer/$top shadows the /usr symlink" >&2; exit 1; }
 done
 # partman の表示前の差し込みが、作り直した RAID だけを ext4 の / にする。
+# installer のカーネルには squashfs と loop が入っていないので、SMART を読む前に媒体の udeb から入れる。
+grep -Fx "squashfs-modules-$(uname -r)-di loop-modules-$(uname -r)-di" "$WORK/anna" >/dev/null
+
 sed "s|/lib/partman/lib/base.sh|$WORK/base.sh|; s|/var/lib/partman|$WORK/partman|g; s|/run/|$WORK/run/|g" \
     "$installer/usr/lib/partman/display.d/05bootkit-os-only" > hook
 cat > "$WORK/base.sh" <<'STUB'

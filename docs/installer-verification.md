@@ -90,6 +90,7 @@ CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ、外への名前解�
 - amd64 BIOS、icewm、mataPad の preseed、3 台の RAID 1:
   - `50install-firmware` の終了 1 は、導入先の `regulatory.db`(`/etc/alternatives/` への絶対パスのリンク)へ導入先の外から `cp -a` で書いたためだった。`50bootkit-firmware` を足した後は写す処理が通り、microcode の登録まで進んだ。
   - 続いて最後の `db_set apt-setup/non-free-firmware` が質問なしで 10 を返し、終了 10 になった。質問は apt-mirror-setup のテンプレートにあり、この ISO の installer には無い。同じ hook で質問を登録するようにした。
+  - 質問を登録した ISO で導入し直すと、`50install-firmware` は警告なしで終わり、導入先は RAID 1(3 台とも同期)で起動した。残る警告は `91security` の終了 1 と `98exit-installer` の終了 1(再起動は正常)だけ。
   - 導入先では `openvpn`・`rpcbind`・`nfs-client.target` が無効で、待ち受けるポートは無い。`regulatory.db` のリンクは元のまま。`mtr-packet` などのファイルの権限属性(capability)は保たれていた。
 - amd64 BIOS、Calamares(lxqt、ディスク全体を消去、MBR):
   - 導入先の `openvpn`・`rpcbind`・`nfs-client.target` は無効。Calamares 本体と Live 用の部品は無い。

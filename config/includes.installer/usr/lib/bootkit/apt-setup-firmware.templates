@@ -1,0 +1,4 @@
+Template: apt-setup/non-free-firmware
+Type: boolean
+Default: false
+Description: for internal use; records that non-free firmware was wanted

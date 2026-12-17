@@ -167,6 +167,8 @@ set partman/confirm_nooverwrite true
 seen partman/confirm_nooverwrite seen true
 set partman-basicfilesystems/no_swap false
 seen partman-basicfilesystems/no_swap seen true
+set partman-basicmethods/method_only false
+seen partman-basicmethods/method_only seen true
 set partman-md/confirm true
 seen partman-md/confirm seen true
 set partman-md/confirm_nooverwrite true
@@ -175,6 +177,8 @@ set grub-installer/only_debian true
 seen grub-installer/only_debian seen true
 set grub-installer/bootdev /dev/sda /dev/nvme0n1 /dev/sdc
 seen grub-installer/bootdev seen true
+set finish-install/reboot_in_progress 
+seen finish-install/reboot_in_progress seen true
 EOF_EXPECTED
 cmp "$WORK/expected" "$WORK/calls" || { diff "$WORK/expected" "$WORK/calls"; exit 1; }
 [ "$(cat "$WORK/run/bootkit-matapad-os-only")" = 2 ]

@@ -102,10 +102,14 @@ if [ "${1:-}" = partition ]; then
         seed partman/confirm true
         seed partman/confirm_nooverwrite true
         seed partman-basicfilesystems/no_swap false
+        seed partman-basicmethods/method_only false
         seed partman-md/confirm true
         seed partman-md/confirm_nooverwrite true
         seed grub-installer/only_debian true
         seed grub-installer/bootdev "$disks"
+        # full の経路は preseed-matapad-raid1.cfg からこれを読む。os-only では読まないので、ここで
+        # 種をまかないと最後の「導入完了」で止まり、無人で再起動しない。
+        seed finish-install/reboot_in_progress ""
         exit 0
     fi
     debconf-set-selections /cdrom/preseed-matapad-raid1.cfg

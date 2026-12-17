@@ -6,9 +6,27 @@
 # 50install-firmware が後続の処理(modalias による firmware の選定、microcode の登録)を
 # 飛ばして終了 1 になる。導入先に同じ名前がある物は導入先のパッケージの物を残せばよいので、
 # installer 側の写しを消して写さないようにする。ディレクトリは cp が中身を足すだけなので触らない。
+#
+# 50install-firmware は最後に microcode などのため db_set apt-setup/non-free-firmware true を
+# 行う。この質問は網から取得元を設定する apt-mirror-setup のテンプレートにあり、網の取得元を
+# 使わないこの ISO の installer には入っていない。存在しない質問への db_set は 10 を返し、
+# set -e のため 50install-firmware は終了 10 になる。値を使う部品(50mirror)がないので、
+# 質問がないときだけ同じ名前の質問を登録して、記録だけ受け取れるようにする。
 set -u
 target=${BOOTKIT_TARGET:-/target}
 src=${BOOTKIT_FIRMWARE_SRC:-/usr/lib/firmware}
+confmodule=${BOOTKIT_CONFMODULE:-/usr/share/debconf/confmodule}
+templates=${BOOTKIT_FIRMWARE_TEMPLATES:-/usr/lib/bootkit/apt-setup-firmware.templates}
+if [ -r "$confmodule" ] && [ -r "$templates" ]; then
+    set +u
+    # shellcheck source=/dev/null
+    . "$confmodule"
+    if ! db_get apt-setup/non-free-firmware >/dev/null 2>&1; then
+        db_x_loadtemplatefile "$templates" bootkit >/dev/null 2>&1 \
+            || echo "bootkit: WARNING: could not register apt-setup/non-free-firmware" >&2
+    fi
+    set -u
+fi
 [ -d "$src" ] || exit 0
 for f in "$src"/* "$src"/.[!.]*; do
     [ -e "$f" ] || [ -L "$f" ] || continue

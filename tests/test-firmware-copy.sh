@@ -32,8 +32,13 @@ make_dirs() {
     printf 'target\n' > "$fw/plain.bin"
     printf 'target\n' > "$fw/.embedded"
 }
+templates=$HERE/config/includes.installer/usr/lib/bootkit/apt-setup-firmware.templates
+calls=$WORK/debconf-calls
+# 試験用の confmodule。既定では debconf がない環境として、存在しないパスを渡す。
+confmodule=$WORK/no-such-confmodule
 run() {
-    BOOTKIT_TARGET=$target BOOTKIT_FIRMWARE_SRC=$src "$hook" > "$WORK/output" 2>&1 \
+    BOOTKIT_TARGET=$target BOOTKIT_FIRMWARE_SRC=$src BOOTKIT_CONFMODULE=$confmodule \
+        BOOTKIT_FIRMWARE_TEMPLATES=$templates "$hook" > "$WORK/output" 2>&1 \
         || fail '終了コードが 0 でない'
 }
 make_dirs
@@ -72,4 +77,35 @@ fi
 # installer に firmware のディレクトリがなければ何もしない。
 rm -rf "$src"
 run
+[ ! -s "$WORK/output" ] || fail "余計な出力: $(cat "$WORK/output")"
+
+# apt-setup/non-free-firmware の質問。50install-firmware が最後に db_set するので、
+# この ISO の installer にない質問を、同じ名前・真偽値で登録する。
+grep -qx 'Template: apt-setup/non-free-firmware' "$templates" || fail 'テンプレートの名前が違う'
+grep -qx 'Type: boolean' "$templates" || fail 'テンプレートの型が真偽値でない'
+[ -f "$HERE/config/includes.installer/usr/lib/bootkit/${templates##*/}" ] || fail 'テンプレートの置き場所が違う'
+grep -q '/usr/lib/bootkit/apt-setup-firmware.templates' "$hook" || fail 'hook の既定のテンプレートのパスが違う'
+# 偽の confmodule。db_get の戻り値は EXISTS で決め、呼び出しを記録する。
+confmodule=$WORK/confmodule
+cat > "$confmodule" <<'FAKE'
+db_get() { echo "get $*" >> "$CALLS"; return "$EXISTS"; }
+db_x_loadtemplatefile() { echo "load $*" >> "$CALLS"; return "${LOADRC:-0}"; }
+FAKE
+export CALLS="$calls"
+# 質問がない(cdebconf は 10 を返す)ときは登録する。firmware のディレクトリがなくても行う。
+rm -f "$calls"
+EXISTS=10 run
+[ "$(cat "$calls")" = "get apt-setup/non-free-firmware
+load $templates bootkit" ] || fail "質問がないのに正しく登録しなかった: $(cat "$calls")"
+[ ! -s "$WORK/output" ] || fail "余計な出力: $(cat "$WORK/output")"
+# 質問が既にある(取得元を設定する部品が入った)ときは登録しない。
+rm -f "$calls"
+EXISTS=0 run
+[ "$(cat "$calls")" = "get apt-setup/non-free-firmware" ] || fail "既にある質問を登録し直した: $(cat "$calls")"
+# 登録に失敗しても導入は止めず、警告だけ出す。firmware の処理も続ける。
+make_dirs
+rm -f "$calls"
+EXISTS=10 LOADRC=1 run
+grep -q 'WARNING: could not register' "$WORK/output" || fail '登録の失敗を警告しなかった'
+[ ! -e "$src/plain.bin" ] || fail '登録の失敗の後で firmware の処理を飛ばした'
 echo 'ok: test-firmware-copy'

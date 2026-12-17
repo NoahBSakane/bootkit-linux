@@ -156,11 +156,13 @@ set -eu
 settings=/etc/calamares/settings.conf
 packages=/etc/calamares/modules/packages.conf
 icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
+launcher=/usr/bin/calamares-install-debian
 [ "$(grep -c '^sequence:$' "$settings")" = 1 ]
 [ "$(grep -c '^  - initramfscfg$' "$settings")" = 1 ]
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
 [ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
+[ "$(grep -c '^pkexec calamares$' "$launcher")" = 1 ]
 # 位置が分からないときの時刻帯を、Asia/Yakutsk、UTC、Asia/Tokyo の順に、Calamares の一覧(zone.tab)に
 # あるものから選ぶ。zone.tab に UTC は無いので、Asia/Yakutsk が無ければ Asia/Tokyo になる。
 locale=/etc/calamares/modules/locale.conf
@@ -178,6 +180,12 @@ sed -e "s|^region: \"Asia\"\$|region: \"${fallback%%/*}\"|" -e "s|^zone: \"Yakut
     "$locale" > "$locale.bootkit"
 cat "$locale.bootkit" > "$locale"
 rm "$locale.bootkit"
+# Calamares は表示言語からキーボード配列の初期値を決める。Live の LANG(en_GB)のままだと English (UK) になるので、
+# 表示言語だけを米国英語にして、配列の初期値を English (US) にする。LANG は pkexec が
+# /etc/default/locale の値に戻すが、LANGUAGE はそのまま渡る。導入先の言語設定は set-locale が書く。
+sed 's/^pkexec calamares$/LANGUAGE=en_US pkexec calamares/' "$launcher" > "$launcher.bootkit"
+cat "$launcher.bootkit" > "$launcher"
+rm "$launcher.bootkit"
 sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
 cat "$icon.bootkit" > "$icon"
 rm "$icon.bootkit"

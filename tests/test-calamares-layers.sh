@@ -81,6 +81,7 @@ fixture=$WORK/fixture
 mkdir -p "$fixture/modules"
 # The hook runs from inside the fixture so that the path may hold spaces.
 sed -e "s#/etc/calamares#.#g" -e "s#/etc/xdg/autostart#.#g" -e "s#/usr/share/zoneinfo#./zoneinfo#g" \
+    -e "s#/usr/bin#.#g" \
     "$WORK/0250.hook" > "$WORK/0250-local.hook"
 write_fixture() {
     mkdir -p "$fixture/zoneinfo"
@@ -93,6 +94,13 @@ Type=Application
 Name=Add Calamares Desktop Icon
 Exec=add-calamares-desktop-icon
 NoDisplay=true
+EOF
+    cat > "$fixture/calamares-install-debian" <<'EOF'
+#!/bin/sh
+export QT_AUTO_SCREEN_SCALE_FACTOR=1
+xhost +si:localuser:root
+pkexec calamares
+xhost -si:localuser:root
 EOF
     cat > "$fixture/settings.conf" <<'EOF'
 ---
@@ -139,6 +147,11 @@ grep -qx 'zone: "Yakutsk"' "$fixture/modules/locale.conf" ||
     { echo 'FAIL: install icon autostart was not replaced' >&2; exit 1; }
 grep -qx 'NoDisplay=true' "$fixture/calamares-desktop-icon.desktop" ||
     { echo 'FAIL: install icon autostart lost its other lines' >&2; exit 1; }
+# 配列の初期値を English (US) にするため、Calamares を米国英語の表示で起こす。
+grep -qx 'LANGUAGE=en_US pkexec calamares' "$fixture/calamares-install-debian" ||
+    { echo 'FAIL: Calamares is not started with LANGUAGE=en_US' >&2; exit 1; }
+[ "$(wc -l < "$fixture/calamares-install-debian")" = 5 ] ||
+    { echo 'FAIL: Calamares launcher lost its other lines' >&2; exit 1; }
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ran twice' >&2; exit 1
 fi
@@ -163,6 +176,11 @@ write_fixture
 sed -i 's/^Exec=.*/Exec=other/' "$fixture/calamares-desktop-icon.desktop"
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ignored a changed icon autostart' >&2; exit 1
+fi
+write_fixture
+sed -i 's/^pkexec calamares$/pkexec other/' "$fixture/calamares-install-debian"
+if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
+    echo 'FAIL: Calamares hook ignored a changed launcher' >&2; exit 1
 fi
 grep -q '0250-calamares-live-parts.hook.chroot' "$HERE/auto/layers" ||
     { echo 'FAIL: auto/layers does not run the Calamares hook' >&2; exit 1; }

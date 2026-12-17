@@ -75,7 +75,7 @@ if [ "${1:-}" = partition ]; then
     printf 'CREATE metadata=1.2\n' > /etc/mdadm/mdadm.conf
     if [ "$mode" = os-only ]; then
         # 区画表には触れず、2 番目の区画で OS 用の RAID 1 を作り直す。partman はその RAID だけを ext4 の / に
-        # フォーマットする(/lib/partman/display.d/05bootkit-os-only)。3 番目以降の区画は使わない。
+        # フォーマットする(/usr/lib/partman/display.d/05bootkit-os-only)。3 番目以降の区画は使わない。
         modprobe md-mod 2>/dev/null || :
         modprobe raid1 2>/dev/null || :
         members=$(printf '%s\n' "$members" | tr '#' ' ')

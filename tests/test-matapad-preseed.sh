@@ -178,9 +178,14 @@ seen grub-installer/bootdev seen true
 EOF_EXPECTED
 cmp "$WORK/expected" "$WORK/calls" || { diff "$WORK/expected" "$WORK/calls"; exit 1; }
 [ "$(cat "$WORK/run/bootkit-matapad-os-only")" = 2 ]
+# installer の initrd では /lib・/bin・/sbin は /usr への symlink。includes にその名前の実体を置くと symlink を
+# 置き換え、installer が起動しなくなる(/lib/debian-installer が消える)。
+for top in lib lib64 bin sbin; do
+    [ ! -e "$installer/$top" ] || { echo "FAIL: includes.installer/$top shadows the /usr symlink" >&2; exit 1; }
+done
 # partman の表示前の差し込みが、作り直した RAID だけを ext4 の / にする。
 sed "s|/lib/partman/lib/base.sh|$WORK/base.sh|; s|/var/lib/partman|$WORK/partman|g; s|/run/|$WORK/run/|g" \
-    "$installer/lib/partman/display.d/05bootkit-os-only" > hook
+    "$installer/usr/lib/partman/display.d/05bootkit-os-only" > hook
 cat > "$WORK/base.sh" <<'STUB'
 update_partition() { printf 'update %s %s\n' "$1" "$2" >> "$WORK/calls"; }
 STUB

@@ -65,7 +65,7 @@ chown "$user:$group" "$home/.ssh/authorized_keys"
 chmod 0600 "$home/.ssh/authorized_keys"
 mkdir -p "/etc/ssh/sshd_config.d"
 cat > "/etc/ssh/sshd_config.d/bootkit-usb-ssh.conf" <<EOF_SSHD
-# bootkit-usb-ssh: USB の公開鍵だけで user に入れる(Live だけの設定)。
+# bootkit-usb-ssh: public keys from the USB stick only, for user (Live only)
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 PermitRootLogin no

@@ -83,17 +83,28 @@ expect LANG en_GB.UTF-8
 expect LC_COLLATE C.UTF-8
 expect_formats
 
-# Calamares: 英語以外の言語と、決めない書式(通貨など)は残す。決める書式は上書きする。
+# Calamares: 英語以外の言語は残す。決める書式は上書きし、決めない書式(通貨など)の行は消して言語に従わせる。
 # 導入器がリンクでない /etc/default/locale を書いた場合も、その内容を引き継ぐ。
 make_root
 rm "$root/etc/default/locale"
-printf '%s\n' 'LANG=ja_JP.UTF-8' 'LC_MONETARY=ja_JP.UTF-8' 'LC_TIME=ja_JP.UTF-8' 'LC_NUMERIC=ja_JP.UTF-8' > "$root/etc/default/locale"
+printf '%s\n' 'LANG=ja_JP.UTF-8' 'LC_MONETARY=ja_JP.UTF-8' 'LC_TIME=ja_JP.UTF-8' 'LC_NUMERIC=ja_JP.UTF-8' 'LANGUAGE=ja' > "$root/etc/default/locale"
 run
 expect LANG ja_JP.UTF-8
-expect LC_MONETARY ja_JP.UTF-8
+expect LANGUAGE ja
+if grep -q '^LC_MONETARY=' "$root/etc/locale.conf"; then fail '決めない書式の行が残る'; fi
 expect_formats
 grep -qx 'ja_JP.UTF-8 UTF-8' "$root/etc/locale.gen" || fail '選んだ言語を生成しない'
 [ "$(grep -c '^LC_TIME=' "$root/etc/locale.conf")" -eq 1 ] || fail 'LC_TIME が重なる'
+
+# Calamares は時刻帯の地域から書式を書く。位置が分からず Asia/Yakutsk になったときの ru_RU は残さない。
+make_root
+rm "$root/etc/default/locale"
+printf '%s\n' 'LC_ADDRESS=ru_RU.UTF-8' 'LC_IDENTIFICATION=ru_RU.UTF-8' 'LC_MONETARY=ru_RU.UTF-8' \
+    'LC_NAME=ru_RU.UTF-8' 'LC_TELEPHONE=ru_RU.UTF-8' 'LANG=en_US.UTF-8' 'LC_TIME=ru_RU.UTF-8' > "$root/etc/default/locale"
+run
+expect LANG en_GB.UTF-8
+expect_formats
+if grep -q 'ru_RU' "$root/etc/locale.conf"; then fail '時刻帯の地域の書式(ru_RU)が残る'; fi
 
 # 並べ替えは、前の指定によらず文字コード順にする。
 make_root

@@ -90,6 +90,13 @@ check_removed "$WORK/root"
 # 2 回目(消す物がない)も成功する。
 sh "$remove" "$WORK/root" || fail '消す物がないときに失敗した'
 
+# Calamares の導入先では live-boot が先に消え、usr/lib/live には bootkit の部品だけが残っている。
+# それを消した後の空のディレクトリも残さない。
+make_root "$WORK/root"
+rm "$WORK/root/usr/lib/live/boot/9990-main.sh"
+sh "$remove" "$WORK/root" || fail 'live-boot の無い導入先で失敗した'
+[ ! -e "$WORK/root/usr/lib/live" ] || fail '空の usr/lib/live が残った'
+
 # bootkit-safe を含まない udev の上書きと、ほかの物が入ったディレクトリは残す。
 make_root "$WORK/root"
 printf '%s\n' '#!/bin/sh' 'PREREQS=""' > "$WORK/root/etc/initramfs-tools/scripts/init-top/udev"

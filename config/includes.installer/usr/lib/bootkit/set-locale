@@ -2,7 +2,8 @@
 # 書式を揃える。英語は GB、日付は ISO 式(en_DK: 年は 4 桁、時刻は 24 時間)、
 # 数値は桁区切りなし(C.UTF-8)、用紙と単位は A4 と SI(en_GB)。
 # 並べ替え(LC_COLLATE)は文字コード順(C.UTF-8)。
-# 英語以外の言語(LANG)と、ここで決めない書式(通貨など)は残す。
+# 英語以外の言語(LANG)は残す。ここで決めない書式(通貨・住所・電話番号など)は言語に従わせる。
+# Calamares は時刻帯の地域からそれらの書式を書く(位置が分からず Asia/Yakutsk になると ru_RU)ので、その行は消す。
 # 使い方: set-locale ROOT。ROOT の /etc/locale.conf と /etc/locale.gen を書き換え、locale-gen を流す。
 # trixie の locales は /etc/default/locale を /etc/locale.conf へのリンクにする。導入器がリンクでない
 # /etc/default/locale を書いていたら、その内容を引き継いでリンクに戻す。
@@ -13,7 +14,6 @@ legacy=$root/etc/default/locale
 gen=$root/etc/locale.gen
 src=$conf
 if [ -f "$legacy" ] && [ ! -L "$legacy" ]; then src=$legacy; fi
-keys='LANG LC_TIME LC_NUMERIC LC_PAPER LC_MEASUREMENT LC_COLLATE LC_ALL'
 
 get() {
     [ -f "$src" ] || return 0
@@ -42,10 +42,7 @@ done
 
 {
     if [ -f "$src" ]; then
-        # shellcheck disable=SC2086  # 鍵の名前は空白を含まない
-        printf '^%s=\n' $keys > "$conf.bootkit-keys"
-        grep -v -f "$conf.bootkit-keys" "$src" || true
-        rm "$conf.bootkit-keys"
+        grep -v -e '^LANG=' -e '^LC_[A-Z_]*=' "$src" || true
     fi
     printf '%s\n' "LANG=$lang" LC_TIME=en_DK.UTF-8 LC_NUMERIC=C.UTF-8 \
         LC_PAPER=en_GB.UTF-8 LC_MEASUREMENT=en_GB.UTF-8 LC_COLLATE=C.UTF-8

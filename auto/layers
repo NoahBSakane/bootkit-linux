@@ -130,7 +130,9 @@ build_layer() {
         sh auto/flavor "$layer" "$dir" "$arch"
         list=$dir/config/package-lists/$layer.list.chroot
         case "$name" in
-            10-diag) list=$dir/diag.packages; options+=(modemmanager-) ;;
+            # diag は道具だけを入れる。推奨パッケージ(openipmi・pcscd・shim など)は入れず、
+            # 要る物は diag.list に書く。
+            10-diag) list=$dir/diag.packages; options=(--no-install-recommends modemmanager-) ;;
             10-icewm-matapad) options+=(modemmanager-) ;;
         esac
     fi
@@ -149,15 +151,25 @@ build_layer() {
         diag)
             chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive /bin/sh \
                 < "$dir/config/hooks/live/0400-forky-clonezilla.hook.chroot"
+            # 導入時に有効になる、使う設定の無いサービスを止める。rpcbind は外から接続を受ける。
+            # NFS のマウントや openvpn は、手で使うときに起動する。Live と導入先の両方に効く。
+            chroot "$merged" systemctl disable openvpn.service rpcbind.service rpcbind.socket nfs-client.target
             ;;
         icewm)
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0200-icewm-keys.hook.chroot"
             ;;
         lxqt)
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0250-calamares-live-parts.hook.chroot"
+            # 印刷(cups)と、LAN の機器を探す avahi は推奨経由で入り、外から接続を受ける。
+            # Live と Calamares の導入先では使わないので外す。
+            chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
+                apt-get purge -y cups-daemon cups-browsed avahi-daemon
+            chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
+                apt-get autoremove --purge -y
             ;;
     esac
     chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot
+    chroot "$merged" /bin/sh < config/hooks/live/9990-update-done.hook.chroot
     # status is the full package database for this exact stack. The rest of
     # /var/lib/dpkg and the APT state are carried along as filesystem changes.
     inventory "$merged" > "$images/$name.packages"

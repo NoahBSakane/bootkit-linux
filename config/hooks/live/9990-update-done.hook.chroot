@@ -1,0 +1,6 @@
+#!/bin/sh
+# ldconfig・hwdb・journal の目録の作り直しは、/usr が /etc/.updated より新しいときに起動ごとに走る
+# (ConditionNeedsUpdate)。Live では /etc が毎回イメージから戻るので、印が無いと毎回走る。
+# イメージの中身は作った時点で最新なので、/usr と同じ時刻の印を置く。
+set -e
+touch -r /usr /etc/.updated /var/.updated

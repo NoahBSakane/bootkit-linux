@@ -10,6 +10,14 @@ for script in auto/modules auto/flavor; do sh -n "$HERE/$script"; done
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$HERE/auto/build" "$HERE/auto/layers" "$HERE/auto/modules" "$HERE/auto/flavor"
 fi
+# 推奨パッケージ・自動起動・起動ごとの再生成を、要らないところで持たない(実物は CI の build で確かめる)。
+layers=$HERE/auto/layers
+grep -q '10-diag) list=$dir/diag.packages; options=(--no-install-recommends modemmanager-)' "$layers"
+grep -q 'systemctl disable openvpn.service rpcbind.service rpcbind.socket nfs-client.target' "$layers"
+grep -q 'apt-get purge -y cups-daemon cups-browsed avahi-daemon' "$layers"
+grep -q 'config/hooks/live/9990-update-done.hook.chroot' "$layers"
+[ -x "$HERE/config/hooks/live/9990-update-done.hook.chroot" ]
+grep -qx 'touch -r /usr /etc/.updated /var/.updated' "$HERE/config/hooks/live/9990-update-done.hook.chroot"
 sh "$HERE/auto/modules" generate "$WORK/live"
 for image in filesystem 10-diag 10-icewm 10-lxqt 10-storage; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
 sh "$HERE/auto/modules" check "$WORK/live"

@@ -42,7 +42,7 @@ import sys
 import yaml
 conf = yaml.safe_load(open(sys.argv[1]))
 assert conf['geoip'] == {'style': 'json', 'url': 'https://geoip.kde.org/v1/calamares', 'selector': ''}
-assert (conf['region'], conf['zone']) == ('America', 'New_York')
+assert (conf['region'], conf['zone']) == ('Asia', 'Yakutsk')
 PY
         [ -x "$iconscript" ] || { echo 'FAIL: install icon script is missing' >&2; exit 1; }
         sh -n "$iconscript"

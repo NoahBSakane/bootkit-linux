@@ -99,11 +99,11 @@ unpack:
           - "/var/lib/apt/lists"
           - "/var/log"
 EOF
-        # 時刻帯は網の位置情報から決める。位置が分からないときは Calamares の既定のまま。
+        # 時刻帯は網の位置情報から決める。位置が分からないときは Asia/Yakutsk。
         cat > config/includes.chroot/etc/calamares/modules/locale.conf <<'EOF'
 ---
-region: "America"
-zone: "New_York"
+region: "Asia"
+zone: "Yakutsk"
 geoip:
     style: "json"
     url: "https://geoip.kde.org/v1/calamares"
@@ -147,6 +147,8 @@ icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
 [ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
+# 位置が分からないときの時刻帯が Calamares の一覧(zone.tab)にあることを確かめる。
+grep -q '[[:space:]]Asia/Yakutsk[[:space:]]' /usr/share/zoneinfo/zone.tab
 sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
 cat "$icon.bootkit" > "$icon"
 rm "$icon.bootkit"

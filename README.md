@@ -85,7 +85,7 @@ IceWM では、携帯回線モデムを管理する ModemManager を削除する
 
 ## 時刻
 
-時刻は systemd-timesyncd が網から合わせる(Live と導入先)。Live の時刻帯は既定で `Asia/Tokyo`。起動メニューでカーネルの起動オプションの `timezone=Asia/Tokyo` を `timezone=Etc/UTC` に変更すると、UTC で起動する。LXQt の Calamares は、網の位置情報(`geoip.kde.org`)から時刻帯の初期値を決め、選んだ時刻帯を Live にも反映する。位置が分からないときの初期値は `America/New_York`。
+時刻は systemd-timesyncd が網から合わせる(Live と導入先)。Live の時刻帯は既定で `Asia/Tokyo`。起動メニューでカーネルの起動オプションの `timezone=Asia/Tokyo` を `timezone=Etc/UTC` に変更すると、UTC で起動する。LXQt の Calamares は、網の位置情報(`geoip.kde.org`)から時刻帯の初期値を決め、選んだ時刻帯を Live にも反映する。位置が分からないときの初期値は `Asia/Yakutsk`。
 
 ## SSH
 

@@ -167,18 +167,22 @@ build_layer() {
             chroot "$merged" find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'
             chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
                 apt-get purge -y cups-daemon cups-browsed avahi-daemon
-            # 不要になったものを消す。下の層のパッケージは、この層では消さない。
-            mapfile -t orphans < <(
-                chroot "$merged" /usr/bin/env "${apt_env[@]}" apt-get -s autoremove --purge |
-                    awk '$1 == "Purg" { sub(/:.*/, "", $2); print $2 }' | LC_ALL=C sort -u |
-                    LC_ALL=C comm -23 - <(cut -f1 "$dir/before.packages" | sed 's/:.*//' | LC_ALL=C sort -u))
-            if [ "${#orphans[@]}" -gt 0 ]; then
-                chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
-                    apt-get purge -y "${orphans[@]}"
-            fi
             chroot "$merged" find /etc -xdev -name .bootkit-keep -type f -delete
             ;;
     esac
+    # この層で入り、もう何にも要られないパッケージを消す。残すと導入先の apt autoremove が消す
+    # (forky の drbl は trixie の版と違って wakeonlan に依存しない)。下の層のパッケージは消さない。
+    mapfile -t orphans < <(
+        chroot "$merged" /usr/bin/env "${apt_env[@]}" apt-get -s autoremove --purge |
+            awk '$1 == "Purg" { sub(/:.*/, "", $2); print $2 }' | LC_ALL=C sort -u |
+            LC_ALL=C comm -23 - <(cut -f1 "$dir/before.packages" | sed 's/:.*//' | LC_ALL=C sort -u))
+    if [ "${#orphans[@]}" -gt 0 ]; then
+        printf 'Purging packages no longer needed in %s: %s\n' "$name" "${orphans[*]}" >&2
+        chroot "$merged" find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'
+        chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
+            apt-get purge -y "${orphans[@]}"
+        chroot "$merged" find /etc -xdev -name .bootkit-keep -type f -delete
+    fi
     chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot
     chroot "$merged" /bin/sh < config/hooks/live/9990-update-done.hook.chroot
     # status is the full package database for this exact stack. The rest of

@@ -22,6 +22,7 @@ grep -q 'comm -23 - <(cut -f1 "$dir/before.packages"' "$layers"
 grep -q "find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'" "$layers"
 grep -q 'find /etc -xdev -name .bootkit-keep -type f -delete' "$layers"
 if grep -q 'apt-get autoremove' "$layers"; then echo 'FAIL: autoremove may purge lower-layer packages' >&2; exit 1; fi
+grep -q 'Purging packages no longer needed in %s' "$layers" || { echo 'FAIL: layers do not purge their own orphans' >&2; exit 1; }
 grep -q 'config/hooks/live/9990-update-done.hook.chroot' "$layers"
 [ -x "$HERE/config/hooks/live/9990-update-done.hook.chroot" ]
 grep -qx 'touch -r /usr /etc/.updated /var/.updated' "$HERE/config/hooks/live/9990-update-done.hook.chroot"

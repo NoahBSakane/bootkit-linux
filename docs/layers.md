@@ -37,7 +37,7 @@ diag 層の `openvpn`・`rpcbind`・`nfs-common` は、パッケージの導入�
 
 diag 層は推奨パッケージを入れない(`--no-install-recommends`)。推奨経由で入っていた `pcscd`・`opensc`・`shim-signed`・`grub-efi-amd64-signed`・`mokutil` などは入らない。道具が使う物(`polkitd`・`thin-provisioning-tools`・`python3-pyfuse3`・`usb.ids`・`mtools`・`unzip`・`openipmi`)は `config/layer-packages/diag.list` に書く。UEFI の導入で要る署名付き GRUB と shim の .deb は、live-build が ISO の pool(`/pool/main`)に入れる。
 
-LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と LAN の機器探し(`avahi-daemon`)を purge する。どれも外から接続を受ける。その後、この層で不要になったパッケージだけを purge する。`apt-get autoremove` をそのまま使うと、下の層の `wakeonlan` まで消してビルドが止まった。
+LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と LAN の機器探し(`avahi-daemon`)を purge する。どれも外から接続を受ける。各層の最後に、その層で入り、もう何にも要られないパッケージだけを purge する。下の層のパッケージは消さない(`apt-get autoremove` をそのまま使うと、下の層の `wakeonlan` まで消してビルドが止まった)。diag 層の `wakeonlan` は、forky 版より前に依存を解いた trixie 版の `drbl` の依存として入り、forky 版の `drbl` は依存しないので、ここで消える。残すと導入先の `apt autoremove` が消す。purge の postrm は空のディレクトリを `rmdir` する(apparmor の `disable` など)。下の層のディレクトリを消すと whiteout になるので、purge の間は空のディレクトリに一時の印(`.bootkit-keep`)を置く。
 
 基本層と各層の最後に、`/etc/.updated` と `/var/.updated` の時刻を `/usr` に合わせる(`9990-update-done.hook.chroot`)。これが無いと、systemd の `ConditionNeedsUpdate` により `ldconfig`・hwdb・journal の索引の再生成が Live の起動のたびに走る。
 

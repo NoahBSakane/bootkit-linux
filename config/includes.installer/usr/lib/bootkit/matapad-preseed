@@ -28,6 +28,8 @@ smart_setup() {
     # 先にそこから入れないと、smartctl のある filesystem.squashfs を開けない。
     kver=$(uname -r)
     anna-install "squashfs-modules-$kver-di" "loop-modules-$kver-di" 2>/dev/null || :
+    # 入れただけでは modprobe が見つけられないので、部品の一覧を作り直す。
+    depmod -a 2>/dev/null || :
     modprobe squashfs 2>/dev/null || :
     modprobe loop 2>/dev/null || :
     mount -t squashfs -o loop,ro /cdrom/live/filesystem.squashfs "$smart_root" 2>/dev/null || return 1

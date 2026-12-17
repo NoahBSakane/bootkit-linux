@@ -27,7 +27,7 @@ cat > "$WORK/bin/umount" <<'STUB'
 #!/bin/sh
 rm -f "$1/bootkit-matapad.conf"
 STUB
-for stub in udevadm modprobe logger; do
+for stub in udevadm modprobe depmod logger; do
     printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/$stub"
 done
 # 拒否したときの電源断を、試験では記録だけにする(本物を呼ばない)。

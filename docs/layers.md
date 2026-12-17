@@ -33,7 +33,19 @@ LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本
 
 導入先には Live 用の bootkit の部品を残さない。対象は安全モードの `bootkit-safe`(init-top スクリプト・initramfs hook・それを依存に書いた `init-top/udev` の上書き)、toram の `9995-bootkit-toram.sh`、Live 用の `ssh-on`、検査モードの自動起動(`bootkit-survey.service`・tty1 の自動ログイン・`bootkit-survey-session`)、bootkit が置く Calamares の設定、Debian Installer が起動引数の `bootkit.flavor=` をモジュールの引数と見なして `/etc/modprobe.d/local.conf` に書く `options bootkit` の行。検査の道具 `survey` と `hw-*` は導入先でも使えるように残す。削除は `config/includes.installer/usr/lib/bootkit/remove-live-parts` が行う。d-i では `finish-install.d/13bootkit-live-parts` が、live-installer の `14remove-live-packages` による `live-boot` などの削除と initramfs の再生成より前に実行する。Calamares 本体が導入先にあれば、同じ手順で purge する。LXQt の Calamares では、同じスクリプトを `shellprocess@bootkit-live-parts` として `initramfscfg` の直前に実行し、`packages` の削除一覧に `calamares` と `live-boot-initramfs-tools` を加える。後者は Debian の削除一覧になく、残すと導入先の initrd に live の scripts が入る(d-i では `14remove-live-packages` が消す)。差し込み位置が `calamares-settings-debian` の設定で一つに定まらない場合はビルドを止める。どちらの経路でも、削除に失敗しても導入は続ける。
 
-導入先では、diag 層の `openvpn`・`rpcbind`・`nfs-common` の自動起動も外す。これらはパッケージの導入時に有効になるが、導入先には使う設定がなく、`rpcbind` は外から接続を受ける。同じ `remove-live-parts` が有効化のリンクを消す。`systemctl disable` と同じ扱いで、パッケージを更新しても戻らず、手で start すれば動く。Live では従来どおり動く。
+diag 層の `openvpn`・`rpcbind`・`nfs-common` は、パッケージの導入時に自動起動が有効になる。使う設定がなく、`rpcbind` は外から接続を受けるので、`auto/layers` が diag 層を作るときに無効にする。Live と導入先の両方に効き、手で start すれば動く。導入先では `remove-live-parts` も同じ有効化のリンクを消す。`openipmi` は BMC の無い機械では起動に失敗し、systemd が degraded になる。diag 層の drop-in `openipmi.service.d/bmc.conf` で、SMBIOS の IPMI 情報(型 38)か ACPI の IPMI 機器(`IPI0001`)があるときだけ起動する。
+
+diag 層は推奨パッケージを入れない(`--no-install-recommends`)。推奨経由で入っていた `pcscd`・`opensc`・`shim-signed`・`grub-efi-amd64-signed`・`mokutil` などは入らない。道具が使う物(`polkitd`・`thin-provisioning-tools`・`python3-pyfuse3`・`usb.ids`・`mtools`・`unzip`・`openipmi`)は `config/layer-packages/diag.list` に書く。UEFI の導入で要る署名付き GRUB と shim は、d-i の grub-installer と Calamares が ISO の pool から入れる。
+
+LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と LAN の機器探し(`avahi-daemon`)を purge する。どれも外から接続を受ける。その後、この層で不要になったパッケージだけを purge する。`apt-get autoremove` をそのまま使うと、下の層の `wakeonlan` まで消してビルドが止まった。
+
+基本層と各層の最後に、`/etc/.updated` と `/var/.updated` の時刻を `/usr` に合わせる(`9990-update-done.hook.chroot`)。これが無いと、systemd の `ConditionNeedsUpdate` により `ldconfig`・hwdb・journal の索引の再生成が Live の起動のたびに走る。
+
+survey の起動は `systemd-udev-settle` に依存しない。依存させると、survey を使わない通常の起動でも機器の認識を最大で十数秒待つ。`bootkit-survey-session` が、survey を実行するときだけ `udevadm settle` で待つ。
+
+LXQt の Live では、Debian の `add-calamares-desktop-icon` が作る「Install Debian」アイコンに、`/usr/local/bin/bootkit-install-icon` が信頼済みの印(`metadata::trust`)を付ける。pcmanfm-qt は印の無い起動用ファイルを開く前に確認を出す。`0250-calamares-live-parts.hook.chroot` が自動起動の `Exec` をこのスクリプトに差し替える。Calamares の時刻帯の初期値は、`/etc/calamares/modules/locale.conf` で網の位置情報(`geoip.kde.org`)から決める。
+
+d-i の導入先には、導入の最後に Debian の網の取得元を書く(`finish-install.d/12bootkit-apt-sources`)。導入中の取得元は ISO だけで、apt-setup の網の取得元とセキュリティ更新の生成部(`91security` など)は、この ISO に無い apt-mirror-setup に依存する。そのため preseed では生成部を選ばず(`apt-setup/services-select` を空にする)、`10apt-cdrom-setup` の後で、ISO の行を注釈にし、`deb.debian.org` の本体と `-updates`、`security.debian.org` の `-security` を足す。部品の種類(`main` など)は ISO の行から引き継ぐ。網の行が既にあれば何もしない。
 
 amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を purge する。diag 層には `grub-efi-amd64-bin` の推奨で保護付きの `grub-efi-amd64-signed` と、それに依存する shim が入っており、そのままでは purge が失敗して GRUB が入らない。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-bios-grub` が先に shim と署名付き GRUB を外す。UEFI 導入と arm64 では何もしない。
 

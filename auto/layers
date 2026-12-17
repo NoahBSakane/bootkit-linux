@@ -162,6 +162,9 @@ build_layer() {
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0250-calamares-live-parts.hook.chroot"
             # 印刷(cups)と、LAN の機器を探す avahi は推奨経由で入り、外から接続を受ける。
             # Live と Calamares の導入先では使わないので外す。
+            # purge の postrm は空のディレクトリを rmdir する(apparmor の disable など)。
+            # 下の層のディレクトリを消すと whiteout になるので、空のディレクトリに一時の印を置く。
+            chroot "$merged" find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'
             chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
                 apt-get purge -y cups-daemon cups-browsed avahi-daemon
             # 不要になったものを消す。下の層のパッケージは、この層では消さない。
@@ -173,6 +176,7 @@ build_layer() {
                 chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
                     apt-get purge -y "${orphans[@]}"
             fi
+            chroot "$merged" find /etc -xdev -name .bootkit-keep -type f -delete
             ;;
     esac
     chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot

@@ -19,6 +19,8 @@ grep -q 'apt-get purge -y cups-daemon cups-browsed avahi-daemon' "$layers"
 grep -q 'apt-get -s autoremove --purge' "$layers"
 # shellcheck disable=SC2016
 grep -q 'comm -23 - <(cut -f1 "$dir/before.packages"' "$layers"
+grep -q "find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'" "$layers"
+grep -q 'find /etc -xdev -name .bootkit-keep -type f -delete' "$layers"
 if grep -q 'apt-get autoremove' "$layers"; then echo 'FAIL: autoremove may purge lower-layer packages' >&2; exit 1; fi
 grep -q 'config/hooks/live/9990-update-done.hook.chroot' "$layers"
 [ -x "$HERE/config/hooks/live/9990-update-done.hook.chroot" ]

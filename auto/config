@@ -36,6 +36,12 @@ ip -brief address
 EOF
 chmod +x config/hooks/live/0300-ssh-off.hook.chroot \
     config/includes.chroot/usr/local/bin/ssh-on
+# USB の bootkit-authorized_keys の公開鍵で、Live に SSH で入れるようにする(Live だけ。導入時に消す)。
+mkdir -p config/includes.chroot/usr/lib/bootkit config/includes.chroot/etc/systemd/system/multi-user.target.wants
+cp auto/bootkit-usb-ssh config/includes.chroot/usr/lib/bootkit/usb-ssh
+chmod +x config/includes.chroot/usr/lib/bootkit/usb-ssh
+cp auto/bootkit-usb-ssh.service config/includes.chroot/etc/systemd/system/
+ln -sf ../bootkit-usb-ssh.service config/includes.chroot/etc/systemd/system/multi-user.target.wants/bootkit-usb-ssh.service
 # includes.chroot はフレーバーを切り替えるたびに作り直す。安全モードは共通。
 mkdir -p config/includes.chroot/etc/initramfs-tools/scripts/init-top \
 	config/includes.chroot/etc/initramfs-tools/hooks

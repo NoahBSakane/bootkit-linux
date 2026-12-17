@@ -1,0 +1,35 @@
+#!/bin/sh
+# mataPad の OS だけの入れ直し(matapad-preseed の mode=os-only)。early_command が作り直した RAID 1 だけを
+# ext4 の / としてフォーマットし、ほかの区画(データの RAID や受け入れ用の区画)には触れない。
+# 自動分割(10initial_auto)は飛ばし、そのまま区画の一覧で「終了」させる。
+marker="/var/lib/partman/bootkit-os-only"
+[ -f "/run/bootkit-matapad-os-only" ] || exit 0
+[ ! -e "$marker" ] || exit 0
+. "/lib/partman/lib/base.sh"
+
+refuse() {
+	logger -t bootkit "os-only: $1; refusing"
+	printf '%s\n' "bootkit: os-only: $1; refusing" >&2
+	poweroff -f
+	exit 1
+}
+
+number=$(cat "/run/bootkit-matapad-os-only")
+case "$number" in ''|*[!0-9]*) refuse "bad md number" ;; esac
+dev="/var/lib/partman/devices/=dev=md$number"
+[ -d "$dev" ] || refuse "/dev/md$number is not known to partman"
+cd "$dev" || refuse "cannot enter $dev"
+set -- 0-*
+[ "$#" -eq 1 ] && [ -d "$1" ] || refuse "/dev/md$number has no single partition"
+id=$1
+cd "$id" || refuse "cannot enter $dev/$id"
+echo ext4 >filesystem
+echo / >mountpoint
+echo format >method
+touch use_filesystem
+mkdir -p options
+touch format formatable
+update_partition "$dev" "$id"
+touch "$marker" "/var/lib/partman/initial_auto"
+logger -t bootkit "os-only: /dev/md$number will be formatted as ext4 /"
+exit 0

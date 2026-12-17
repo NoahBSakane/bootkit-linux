@@ -20,10 +20,44 @@ seed() {
     db_fset "$1" seen true
 }
 
+# SMART を読む道具は installer にないので、ISO の基本層の smartctl を chroot で使う。使えなければ SMART を見ない。
+smart_root=/run/bootkit-matapad-sq
+smart_setup() {
+    mkdir -p "$smart_root" || return 1
+    modprobe squashfs 2>/dev/null || :
+    modprobe loop 2>/dev/null || :
+    mount -t squashfs -o loop,ro /cdrom/live/filesystem.squashfs "$smart_root" 2>/dev/null || return 1
+    mount -o bind /dev "$smart_root/dev" 2>/dev/null || return 1
+    mount -t proc proc "$smart_root/proc" 2>/dev/null || return 1
+    mount -t sysfs sysfs "$smart_root/sys" 2>/dev/null || return 1
+    [ -x "$smart_root/usr/sbin/smartctl" ]
+}
+smart_cleanup() {
+    for dir in sys proc dev; do
+        umount "$smart_root/$dir" 2>/dev/null || :
+    done
+    umount "$smart_root" 2>/dev/null || :
+}
+
 if [ "${1:-}" = partition ]; then
     expect=$(cat "$state") || abort
-    sh /cdrom/disk-guard.sh --expect "$expect" || abort
-    # The device paths below come from the same three checks as disk-guard.
+    mode=$(cat "$state-mode" 2>/dev/null) || mode=full
+    wipe=$(cat "$state-wipe" 2>/dev/null) || wipe=no
+    # 消してよいと書いていなければ、空のディスクだけを消す。OS だけの入れ直しは、mataPad の区画を持つディスクだけを通し、
+    # SMART の異常は表示だけにする(データを救う手段を残すため)。
+    case "$mode" in
+        os-only) set -- --os-layout --smart-warn-only ;;
+        *) if [ "$wipe" = yes ]; then set --; else set -- --need-empty; fi ;;
+    esac
+    if smart_setup; then
+        set -- "$@" --smartctl "chroot $smart_root /usr/sbin/smartctl"
+    else
+        printf '%s\n' 'bootkit: WARNING: smartctl is unavailable; SMART was not checked' >&2
+        logger -t bootkit 'WARNING: smartctl is unavailable; SMART was not checked' 2>/dev/null || :
+    fi
+    sh /cdrom/disk-guard.sh --expect "$expect" "$@" || { smart_cleanup; abort; }
+    smart_cleanup
+    # The device paths below come from the same checks as disk-guard.
     set -f
     IFS=,
     # shellcheck disable=SC2086
@@ -39,6 +73,41 @@ if [ "${1:-}" = partition ]; then
     done
     mkdir -p /etc/mdadm
     printf 'CREATE metadata=1.2\n' > /etc/mdadm/mdadm.conf
+    if [ "$mode" = os-only ]; then
+        # 区画表には触れず、2 番目の区画で OS 用の RAID 1 を作り直す。partman はその RAID だけを ext4 の / に
+        # フォーマットする(/lib/partman/display.d/05bootkit-os-only)。3 番目以降の区画は使わない。
+        modprobe md-mod 2>/dev/null || :
+        modprobe raid1 2>/dev/null || :
+        members=$(printf '%s\n' "$members" | tr '#' ' ')
+        set +f
+        for md in /sys/block/md*; do
+            [ -d "$md/md" ] || continue
+            for member in $members; do
+                if [ -e "$md/slaves/${member##*/}" ]; then
+                    mdadm --stop "/dev/${md##*/}" || abort
+                    break
+                fi
+            done
+        done
+        set -f
+        number=0
+        while [ -e "/sys/block/md$number" ]; do number=$((number + 1)); done
+        for member in $members; do
+            mdadm --zero-superblock "$member" 2>/dev/null || :
+        done
+        # shellcheck disable=SC2086
+        mdadm --create "/dev/md$number" --run --metadata=1.2 --level=1 --raid-devices=3 $members || abort
+        printf '%s\n' "$number" > /run/bootkit-matapad-os-only
+        seed partman/choose_partition finish
+        seed partman/confirm true
+        seed partman/confirm_nooverwrite true
+        seed partman-basicfilesystems/no_swap false
+        seed partman-md/confirm true
+        seed partman-md/confirm_nooverwrite true
+        seed grub-installer/only_debian true
+        seed grub-installer/bootdev "$disks"
+        exit 0
+    fi
     debconf-set-selections /cdrom/preseed-matapad-raid1.cfg
     seed partman-auto/disk "$disks"
     seed partman-auto-raid/recipe "1 3 0 ext4 / $members ."
@@ -72,18 +141,38 @@ for part in /sys/class/block/*; do
 done
 [ "${found:-0}" = 1 ] || exit 0
 
-username=$(printf '%s\n' "$conf" | sed -n '1s/^username=//p')
-hash=$(printf '%s\n' "$conf" | sed -n '2s/^password_hash=//p')
-expect=$(printf '%s\n' "$conf" | sed -n '3s/^disks=//p')
-[ "$(printf '%s\n' "$conf" | wc -l)" -eq 3 ] || abort
+# 1 行に 1 つの「名前=値」。username・password_hash・disks は必須、wipe・mode は省略できる。同じ名前は 2 回書けない。
+username='' hash='' expect='' wipe=no mode=full seen=''
+while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%"$(printf '\r')"}
+    case "$line" in ''|'#'*) continue ;; esac
+    key=${line%%=*}
+    value=${line#*=}
+    [ "$key" != "$line" ] || abort
+    case " $seen " in *" $key "*) abort ;; esac
+    seen="$seen $key"
+    case "$key" in
+        username) username=$value ;;
+        password_hash) hash=$value ;;
+        disks) expect=$value ;;
+        wipe) case "$value" in yes|no) wipe=$value ;; *) abort ;; esac ;;
+        mode) case "$value" in full|os-only) mode=$value ;; *) abort ;; esac ;;
+        *) abort ;;
+    esac
+done <<EOF_CONF
+$conf
+EOF_CONF
 case "$username" in root|user|live) abort ;; esac
 printf '%s\n' "$username" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' || abort
 # shellcheck disable=SC2016
 printf '%s\n' "$hash" | grep -Eq '^\$(y|6)\$([a-zA-Z0-9./=]+\$){1,2}[a-zA-Z0-9./]{43,86}$' || abort
 case "$expect" in *[\*\?\[]*) abort ;; esac
+# 型番(4 番目の欄)は省略でき、書いても照合しない。
 printf '%s\n' "$expect" |
-    grep -Eq '^[a-z][a-z0-9]*:[0-9]+:[0-9]+:[^,]+(,[a-z][a-z0-9]*:[0-9]+:[0-9]+:[^,]+){2}$' || abort
+    grep -Eq '^[a-z][a-z0-9]*:[0-9]+:[0-9]+(:[^,]+)?(,[a-z][a-z0-9]*:[0-9]+:[0-9]+(:[^,]+)?){2}$' || abort
 [ "$(printf '%s\n' "$expect" | tr ',' '\n' | cut -d: -f1 | sort -u | wc -l)" -eq 3 ] || abort
+printf '%s\n' "$mode" > "$state-mode"
+printf '%s\n' "$wipe" > "$state-wipe"
 printf '%s\n' "$expect" > "$state"
 # Direct debconf calls keep the hash out of preseed's selection-file log.
 seed debconf/priority critical

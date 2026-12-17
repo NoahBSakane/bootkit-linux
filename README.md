@@ -16,7 +16,7 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 - GUI の区画編集: LXQt / IceWM には `gparted` を同梱する。CLI には含めない。
 - Debian Installer(`--debian-installer live`)。`config/includes.installer/preseed.cfg` は、ロケール・キーボード・時刻・取得元の扱いだけを決め、**ディスクには触れない**(何も自動で消さない)。
 - ディスクを無人で構成する例(md RAID1 の 3 台ミラー + BIOS boot + データ用の区画)は `examples/` にある。**対象のディスクを、すべて消す**ので、内容を読み、実際の構成に合わせて、明示的に使うこと。
-- 安全装置 `disk-guard.sh`(ISO の `/cdrom/disk-guard.sh`)は、消す前に、対象のディスクが想定どおり(USB でない・取り外し可能でない・容量が範囲内・型番が合う)かを確かめ、1 つでも違えば、何も消さずに終わる。試験は `tests/test-disk-guard.sh`(条件を外した版で失敗することも確認済み)。
+- 安全装置 `disk-guard.sh`(ISO の `/cdrom/disk-guard.sh`)は、消す前に、対象のディスクが想定どおり(USB でない・取り外し可能でない・容量が範囲内)かを確かめ、1 つでも違えば、何も消さずに終わる。型番は表示するだけで照合しない。指定があれば、空であること・mataPad の区画の形・SMART の明確な異常がないことも確かめる。試験は `tests/test-disk-guard.sh`(条件を外した版で失敗することも確認済み)。
 
 ## mataPad (RAID 1) の導入
 
@@ -102,6 +102,8 @@ Live の全フレーバーで、SSH サーバーは既定では起動しない�
 
 既定のパスワード `live` は公開情報であり、そのまま LAN からのログインに使わない。
 
+USB 接続の FAT か exFAT の区画の直下に `bootkit-authorized_keys`(OpenSSH の `authorized_keys` と同じ 1 行 1 鍵の公開鍵)を置いて起動すると、その鍵で `user` に SSH で入れるようにし、SSH サーバーを自動で起動する。このときはパスワードでのログインと root のログインを受け付けない。行頭の `command=` などの指定・壊れた鍵・`ssh-dss` が 1 行でもあれば、何も変えない。区画は読み取り専用で開く。結果と鍵の指紋は `journalctl -u bootkit-usb-ssh` で見られる。Ventoy の USB では、Ventoy の区画が Live の起動中は使用中になり開けないことがある。その場合は `ventoy/ventoy.json` の `control` に `{ "VTOY_LINUX_REMOUNT": "1" }` を足すか、鍵を別の USB メモリに置く。この仕組みは Live だけのもので、導入先には残さない。
+
 ## 起動画面の画像
 
 起動メニューの画像(`config/bootloaders/splash.svg`)は、Debian の live-build の標準の画像(ヘルメットと文字の配置)に、Tux(Linux のペンギン)を重ねたもの。ビルド時に、`rsvg-convert` が日時・カーネルの版などの文字を埋めて PNG にする。日時は日本時間(JST)で表示する。Tux の画像は、Larry Ewing、Simon Budig、Garrett LeSage の作品で、Larry Ewing(`lewing@isc.tamu.edu`)と The GIMP への謝辞を付ければ、使用・改変できる。
@@ -110,7 +112,7 @@ Live の全フレーバーで、SSH サーバーは既定では起動しない�
 
 トップは次の6項目。amd64 は Legacy BIOS と UEFI、arm64 は UEFI に対応する。項目名は ASCII 英語で表示する。
 
-1. `Live (icewm)`: 先頭・既定の Live 起動。
+1. `Live (icewm)`: 先頭・既定の Live 起動。10 秒間キーを押さなければ、この項目で起動する(BIOS・UEFI とも)。キーを押すと待ち続ける。
 2. `Other flavors`: `Live (cli)`・`Live (lxqt)`。
 3. `Safe / Survey`: IceWM の safe mode・fail-safe・copy to RAM。amd64 には Hardware survey の generic・Lenovo G560・ThinkPad Edge 14 (0578) も表示し、すべて `bootkit.safe=1` を付ける。
 4. `Start installer`: `Start installer (icewm)`・`Start installer (lxqt)`・`Start installer (cli)`。各項目が `bootkit.flavor=` で導入対象を指定する。

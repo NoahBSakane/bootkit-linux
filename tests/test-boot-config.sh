@@ -39,6 +39,10 @@ check_templates() {
     grub=config/bootloaders/grub-pc
     contains config/bootloaders/isolinux/isolinux.cfg 'include menu.cfg'
     contains config/bootloaders/syslinux/syslinux.cfg 'include menu.cfg'
+    # 触られなければ 10 秒で既定の項目から起動する(syslinux は 0.1 秒単位)。
+    contains config/bootloaders/isolinux/isolinux.cfg 'timeout 100'
+    contains config/bootloaders/syslinux/syslinux.cfg 'timeout 100'
+    contains config/bootloaders/grub-pc/config.cfg 'set timeout=10'
     contains "$sys/menu.cfg" 'include live.cfg'
     contains "$sys/menu.cfg" 'include stdmenu.cfg'
     contains "$sys/menu.cfg" '@OPTIONAL_INSTALLER_INCLUDE@'

@@ -1,8 +1,7 @@
 [Unit]
 Description=Offline hardware survey on tty1
 ConditionKernelCommandLine=bootkit.survey
-After=systemd-udev-settle.service getty@tty1.service
-Wants=systemd-udev-settle.service
+After=getty@tty1.service
 
 [Service]
 Type=simple

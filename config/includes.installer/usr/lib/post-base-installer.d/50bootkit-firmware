@@ -1,0 +1,24 @@
+#!/bin/sh
+# hw-detect の 50install-firmware(この後に動く)は、installer の /usr/lib/firmware の
+# ファイルを導入先へ cp -a で写す。導入先は Live の root を写した物なので、wireless-regdb の
+# regulatory.db は既に「/etc/alternatives/... へ向かう絶対パスのリンク」としてある。導入先の外から
+# そのリンクへ書き込むと installer 側の存在しないパスをたどって失敗し、set -e のため
+# 50install-firmware が後続の処理(modalias による firmware の選定、microcode の登録)を
+# 飛ばして終了 1 になる。導入先に同じ名前がある物は導入先のパッケージの物を残せばよいので、
+# installer 側の写しを消して写さないようにする。ディレクトリは cp が中身を足すだけなので触らない。
+set -u
+target=${BOOTKIT_TARGET:-/target}
+src=${BOOTKIT_FIRMWARE_SRC:-/usr/lib/firmware}
+[ -d "$src" ] || exit 0
+for f in "$src"/* "$src"/.[!.]*; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    if [ -d "$f" ] && [ ! -L "$f" ]; then
+        continue
+    fi
+    name=${f##*/}
+    dest=$target/usr/lib/firmware/$name
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+        rm -f "$f" || echo "bootkit: WARNING: could not skip $name for the firmware copy" >&2
+    fi
+done
+exit 0

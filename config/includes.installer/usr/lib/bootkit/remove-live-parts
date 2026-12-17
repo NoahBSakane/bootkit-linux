@@ -1,5 +1,5 @@
 #!/bin/sh
-# 導入先から bootkit の Live 用の部品を消す。Debian Installer の finish-install と
+# 導入先から bootkit の Live 用の部品を消し、診断の層が有効にしたサービスの自動起動を止める。Debian Installer の finish-install と
 # Calamares の shellprocess が、導入先のルートを引数に渡して呼ぶ。BusyBox でも動く書き方にする。
 set -u
 root=${1:?usage: remove-live-parts ROOT}
@@ -39,6 +39,18 @@ if [ -f "$conf" ] && grep -q '^options bootkit ' "$conf"; then
         rm -f "$conf" "$conf.bootkit" || status=1
     fi
 fi
+# 診断の層の openvpn・rpcbind・nfs-common は、パッケージの導入時に自動起動が有効になる。
+# 導入先では使う設定がなく、rpcbind は外から接続を受けるので止める。手で start すれば動く。
+# 有効化のリンクを消すのは systemctl disable と同じで、パッケージの更新でも戻らない。
+for path in \
+    multi-user.target.wants/openvpn.service \
+    multi-user.target.wants/rpcbind.service \
+    sockets.target.wants/rpcbind.socket \
+    multi-user.target.wants/nfs-client.target \
+    remote-fs.target.wants/nfs-client.target
+do
+    rm -f "$root/etc/systemd/system/$path" || status=1
+done
 # 空になったディレクトリだけを消す。
 for dir in etc/systemd/system/getty@tty1.service.d etc/calamares/modules etc/calamares usr/lib/bootkit; do
     rmdir "$root/$dir" 2>/dev/null || :

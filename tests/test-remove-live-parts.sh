@@ -24,6 +24,11 @@ usr/local/bin/survey
 usr/local/bin/hw-survey
 etc/systemd/system/other.service
 etc/initramfs-tools/scripts/init-top/other'
+diag_links='multi-user.target.wants/openvpn.service
+multi-user.target.wants/rpcbind.service
+sockets.target.wants/rpcbind.socket
+multi-user.target.wants/nfs-client.target
+remote-fs.target.wants/nfs-client.target'
 make_root() {
     root=$1
     rm -rf "$root"
@@ -34,6 +39,11 @@ make_root() {
     mkdir -p "$root/etc/systemd/system/multi-user.target.wants"
     ln -s ../bootkit-survey.service "$root/etc/systemd/system/multi-user.target.wants/bootkit-survey.service"
     ln -s ../other.service "$root/etc/systemd/system/multi-user.target.wants/other.service"
+    mkdir -p "$root/etc/systemd/system/sockets.target.wants" "$root/etc/systemd/system/remote-fs.target.wants"
+    printf '%s\n' "$diag_links" | while IFS= read -r path; do
+        ln -s "/usr/lib/systemd/system/${path##*/}" "$root/etc/systemd/system/$path"
+    done
+    ln -s /usr/lib/systemd/system/other.socket "$root/etc/systemd/system/sockets.target.wants/other.socket"
     printf '%s\n' '#!/bin/sh' 'PREREQS=" bootkit-safe"' > "$root/etc/initramfs-tools/scripts/init-top/udev"
     mkdir -p "$root/etc/modprobe.d"
     printf '%s\n' '# Local module settings' '# Created by the Debian installer' '' \
@@ -55,6 +65,10 @@ check_removed() {
         [ -f "$root/$path" ] || fail "$path を消した"
     done
     [ -L "$root/etc/systemd/system/multi-user.target.wants/other.service" ] || fail 'ほかのユニットの有効化リンクを消した'
+    printf '%s\n' "$diag_links" | while IFS= read -r path; do
+        [ ! -L "$root/etc/systemd/system/$path" ] || fail "診断の層の自動起動 $path が残った"
+    done
+    [ -L "$root/etc/systemd/system/sockets.target.wants/other.socket" ] || fail 'ほかのソケットの有効化リンクを消した'
 }
 
 # 部品がすべてある導入先から消える。

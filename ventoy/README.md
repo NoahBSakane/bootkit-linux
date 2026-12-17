@@ -27,3 +27,9 @@ make test
 ```
 
 通信不要の全テストには、空白を含むパスの試験を含む。実媒体の更新や ISO の実起動は実行しない。
+
+## ISO の入れ替え(Mac、`usb-update/`)
+
+`usb-update/usb-update.sh` は、USB の `ISO/installer/` の Windows 統合 ISO と `ISO/live/` の bootkit の ISO を入れ替えるスクリプト(macOS の bash 3.2)。既定は dry-run、`--check` は前提確認、`--run` で実行する。コピー先で SHA-256 を照合してから旧 ISO を消す。試験は `python3 -I ventoy/usb-update/test-usb-update.py`(`USB_ROOT` を偽のフォルダに差し替える)。
+
+2026-10-28 の一回分の版で、ボリューム名(既定 `USB_ROOT=/Volumes/BELZAPS-S1T`。現在は `BELZAS1T`)、Windows ISO の置き場、GitHub Actions の run ID(40310786115)と 6 つの artifact の名前、ログの出力先が固定されている。再利用するときは、これらを現状に合わせてから `--check` で確かめる。試験は、ログの出力先の行の文字列を置き換えて動かすので、同じ行を書き換えたときは試験側も合わせる。

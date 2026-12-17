@@ -11,6 +11,9 @@ rm -f config/package-lists/lxqt.list.chroot config/package-lists/icewm.list.chro
 rm -rf config/includes.chroot/etc/skel
 rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf \
     config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf \
+    config/includes.chroot/etc/calamares/modules/locale.conf \
+    config/includes.chroot/usr/local/bin/bootkit-install-icon \
+    config/includes.chroot/etc/systemd/system/openipmi.service.d/bmc.conf \
     config/includes.chroot/usr/lib/bootkit/remove-live-parts \
     config/hooks/live/0250-calamares-live-parts.hook.chroot
 case "$FLAVOR" in
@@ -44,6 +47,13 @@ case "$FLAVOR" in
             cat "$source_dir/auto/forky-hook.sh"
         } > config/hooks/live/0400-forky-clonezilla.hook.chroot
         chmod +x config/hooks/live/0400-forky-clonezilla.hook.chroot
+        # openipmi は BMC の無い機械では起動に失敗し、systemd が degraded になる。
+        # SMBIOS の IPMI 情報(型 38)か ACPI の IPMI 機器があるときだけ起動する。
+        mkdir -p "$includes/etc/systemd/system/openipmi.service.d"
+        printf '%s\n' '[Unit]' \
+            'ConditionPathExists=|/sys/firmware/dmi/entries/38-0' \
+            'ConditionPathExistsGlob=|/sys/bus/acpi/devices/IPI0001:*' \
+            > "$includes/etc/systemd/system/openipmi.service.d/bmc.conf"
         if [ "$arch" = amd64 ]; then
             units=$includes/etc/systemd/system
             mkdir -p "$units/multi-user.target.wants" "$units/getty@tty1.service.d"
@@ -89,6 +99,27 @@ unpack:
           - "/var/lib/apt/lists"
           - "/var/log"
 EOF
+        # 時刻帯は網の位置情報から決める。位置が分からないときは Calamares の既定のまま。
+        cat > config/includes.chroot/etc/calamares/modules/locale.conf <<'EOF'
+---
+region: "America"
+zone: "New_York"
+geoip:
+    style: "json"
+    url: "https://geoip.kde.org/v1/calamares"
+    selector: ""
+EOF
+        # Debian の「Install Debian」アイコンを作った後、pcmanfm-qt が開く前に
+        # 確認しないよう信頼済みにする。0250 の hook が自動起動をこれに差し替える。
+        cat > config/includes.chroot/usr/local/bin/bootkit-install-icon <<'EOF'
+#!/bin/sh
+add-calamares-desktop-icon
+icon=$(xdg-user-dir DESKTOP)/calamares-install-debian.desktop
+if [ -f "$icon" ]; then
+    gio set -t string "$icon" metadata::trust true
+fi
+EOF
+        chmod +x config/includes.chroot/usr/local/bin/bootkit-install-icon
         # 導入先に Live 用の部品と Calamares 本体を残さない。Debian Installer 側は
         # finish-install.d/13bootkit-live-parts が同じスクリプトを使う。
         mkdir -p config/includes.chroot/usr/lib/bootkit
@@ -110,10 +141,15 @@ EOF
 set -eu
 settings=/etc/calamares/settings.conf
 packages=/etc/calamares/modules/packages.conf
+icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
 [ "$(grep -c '^sequence:$' "$settings")" = 1 ]
 [ "$(grep -c '^  - initramfscfg$' "$settings")" = 1 ]
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
+[ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
+sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
+cat "$icon.bootkit" > "$icon"
+rm "$icon.bootkit"
 awk '
     $0 == "sequence:" {
         print "instances:"

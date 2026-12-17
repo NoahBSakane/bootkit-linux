@@ -83,6 +83,10 @@ IceWM では、携帯回線モデムを管理する ModemManager を削除する
 
 日本語入力の Fcitx5 / Mozc は同梱するが、自動では起動しない。IceWM 上で `Ctrl+Alt+J`、または端末から `ime-on` で起動し、そのあとに起動するアプリで日本語入力を使う。入力用の環境変数は X セッションの開始時に設定する。IceWM の既定のキー割り当て(`Alt+Tab` など)も使える。
 
+## 時刻
+
+時刻は systemd-timesyncd が網から合わせる(Live と導入先)。Live の時刻帯は既定で `Asia/Tokyo`。起動メニューでカーネルの起動オプションの `timezone=Asia/Tokyo` を `timezone=Etc/UTC` に変更すると、UTC で起動する。LXQt の Calamares は、網の位置情報(`geoip.kde.org`)から時刻帯の初期値を決め、選んだ時刻帯を Live にも反映する。位置が分からないときの初期値は `America/New_York`。
+
 ## SSH
 
 Live の全フレーバーで、SSH サーバーは既定では起動しない。必要なときは Live の端末で `ssh-on` を実行する。案内に従って Live ユーザー `user` のパスワードを変更すると、SSH サーバーを起動し、接続先のアドレスを表示する。root で実行した場合も `user` のパスワードを変更する。パスワードの変更に失敗した場合は起動しない。

@@ -10,6 +10,8 @@ for flavor in lxqt icewm cli lxqt cli; do
     remover=$WORK/config/includes.chroot/usr/lib/bootkit/remove-live-parts
     shellconf=$WORK/config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf
     hook=$WORK/config/hooks/live/0250-calamares-live-parts.hook.chroot
+    localeconf=$WORK/config/includes.chroot/etc/calamares/modules/locale.conf
+    iconscript=$WORK/config/includes.chroot/usr/local/bin/bootkit-install-icon
     if [ "$flavor" = lxqt ]; then
         python3 - "$config" <<'PY'
 from pathlib import Path
@@ -35,9 +37,23 @@ PY
         grep -qx 'dontChroot: true' "$shellconf" ||
             { echo 'FAIL: shellprocess runs inside the target' >&2; exit 1; }
         [ -x "$hook" ] || { echo 'FAIL: Calamares live-parts hook is missing' >&2; exit 1; }
+        python3 - "$localeconf" <<'PY'
+import sys
+import yaml
+conf = yaml.safe_load(open(sys.argv[1]))
+assert conf['geoip'] == {'style': 'json', 'url': 'https://geoip.kde.org/v1/calamares', 'selector': ''}
+assert (conf['region'], conf['zone']) == ('America', 'New_York')
+PY
+        [ -x "$iconscript" ] || { echo 'FAIL: install icon script is missing' >&2; exit 1; }
+        sh -n "$iconscript"
+        grep -qx 'add-calamares-desktop-icon' "$iconscript" ||
+            { echo 'FAIL: install icon script does not create the icon' >&2; exit 1; }
+        # shellcheck disable=SC2016
+        grep -qx '    gio set -t string "$icon" metadata::trust true' "$iconscript" ||
+            { echo 'FAIL: install icon is not marked trusted' >&2; exit 1; }
         cp "$hook" "$WORK/0250.hook"
     else
-        for path in "$config" "$remover" "$shellconf" "$hook"; do
+        for path in "$config" "$remover" "$shellconf" "$hook" "$localeconf" "$iconscript"; do
             [ ! -e "$path" ] || { echo "FAIL: LXQt-only file outside LXQt: $path" >&2; exit 1; }
         done
     fi
@@ -47,8 +63,15 @@ done
 fixture=$WORK/fixture
 mkdir -p "$fixture/modules"
 # The hook runs from inside the fixture so that the path may hold spaces.
-sed "s#/etc/calamares#.#g" "$WORK/0250.hook" > "$WORK/0250-local.hook"
+sed -e "s#/etc/calamares#.#g" -e "s#/etc/xdg/autostart#.#g" "$WORK/0250.hook" > "$WORK/0250-local.hook"
 write_fixture() {
+    cat > "$fixture/calamares-desktop-icon.desktop" <<'EOF'
+[Desktop Entry]
+Type=Application
+Name=Add Calamares Desktop Icon
+Exec=add-calamares-desktop-icon
+NoDisplay=true
+EOF
     cat > "$fixture/settings.conf" <<'EOF'
 ---
 modules-search: [ local ]
@@ -88,6 +111,10 @@ packages = yaml.safe_load(open(root + '/modules/packages.conf'))
 assert packages['operations'][0]['remove'] == [
     'live-boot', 'calamares-settings-debian', 'calamares', 'live-boot-initramfs-tools']
 PY2
+[ "$(grep '^Exec=' "$fixture/calamares-desktop-icon.desktop")" = 'Exec=bootkit-install-icon' ] ||
+    { echo 'FAIL: install icon autostart was not replaced' >&2; exit 1; }
+grep -qx 'NoDisplay=true' "$fixture/calamares-desktop-icon.desktop" ||
+    { echo 'FAIL: install icon autostart lost its other lines' >&2; exit 1; }
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ran twice' >&2; exit 1
 fi
@@ -100,6 +127,11 @@ write_fixture
 sed -i "/calamares-settings-debian/d" "$fixture/modules/packages.conf"
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ignored a missing package entry' >&2; exit 1
+fi
+write_fixture
+sed -i 's/^Exec=.*/Exec=other/' "$fixture/calamares-desktop-icon.desktop"
+if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
+    echo 'FAIL: Calamares hook ignored a changed icon autostart' >&2; exit 1
 fi
 grep -q '0250-calamares-live-parts.hook.chroot' "$HERE/auto/layers" ||
     { echo 'FAIL: auto/layers does not run the Calamares hook' >&2; exit 1; }

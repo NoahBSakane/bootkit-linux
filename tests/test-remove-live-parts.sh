@@ -18,11 +18,14 @@ etc/systemd/system/bootkit-survey.service
 etc/systemd/system/getty@tty1.service.d/survey.conf
 etc/calamares/modules/unpackfs.conf
 etc/calamares/modules/shellprocess-bootkit-live-parts.conf
+etc/calamares/modules/locale.conf
+usr/local/bin/bootkit-install-icon
 usr/lib/bootkit/remove-live-parts'
 kept='usr/lib/live/boot/9990-main.sh
 usr/local/bin/survey
 usr/local/bin/hw-survey
 etc/systemd/system/other.service
+etc/systemd/system/openipmi.service.d/bmc.conf
 etc/initramfs-tools/scripts/init-top/other'
 diag_links='multi-user.target.wants/openvpn.service
 multi-user.target.wants/rpcbind.service

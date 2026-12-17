@@ -108,6 +108,8 @@ mtr-tiny
 iotop
 sysstat
 ipmitool
+# openipmi: BMC の IPMI ドライバを読み込む。BMC のある機械だけで起動する(auto/flavor の drop-in)。
+openipmi
 openvpn
 wireguard-tools
 minicom

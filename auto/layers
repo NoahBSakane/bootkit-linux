@@ -164,8 +164,15 @@ build_layer() {
             # Live と Calamares の導入先では使わないので外す。
             chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
                 apt-get purge -y cups-daemon cups-browsed avahi-daemon
-            chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
-                apt-get autoremove --purge -y
+            # 不要になったものを消す。下の層のパッケージは、この層では消さない。
+            mapfile -t orphans < <(
+                chroot "$merged" /usr/bin/env "${apt_env[@]}" apt-get -s autoremove --purge |
+                    awk '$1 == "Purg" { sub(/:.*/, "", $2); print $2 }' | LC_ALL=C sort -u |
+                    LC_ALL=C comm -23 - <(cut -f1 "$dir/before.packages" | sed 's/:.*//' | LC_ALL=C sort -u))
+            if [ "${#orphans[@]}" -gt 0 ]; then
+                chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
+                    apt-get purge -y "${orphans[@]}"
+            fi
             ;;
     esac
     chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot

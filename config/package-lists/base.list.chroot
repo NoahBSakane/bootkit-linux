@@ -13,6 +13,8 @@ keyboard-configuration
 iproute2
 ifupdown
 dhcpcd-base
+# 網から時刻を合わせる。Live と導入先の両方で使う。
+systemd-timesyncd
 ca-certificates
 e2fsprogs
 kmod

@@ -1,0 +1,117 @@
+#!/bin/sh
+# 書式を揃える set-locale と、それを呼ぶ d-i・Calamares・Live の手順を試す。
+set -eu
+HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
+script=$HERE/config/includes.installer/usr/lib/bootkit/set-locale
+hook=$HERE/config/includes.installer/usr/lib/finish-install.d/14bootkit-locale
+WORK=$(mktemp -d "$HERE/test-locale.XXXXXX")
+trap 'rm -rf "$WORK"' 0
+trap 'exit 1' HUP INT TERM
+fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+[ -x "$script" ] || fail 'set-locale に実行権限がない'
+[ -x "$hook" ] || fail '14bootkit-locale に実行権限がない'
+grep -qx 'if ! /usr/lib/bootkit/set-locale /target; then' "$hook" || fail 'd-i が導入先に set-locale を流さない'
+# 13bootkit-live-parts が /usr/lib/bootkit を導入先から消しても、d-i は installer 側の写しを使う。
+[ "$(printf '%s\n' 14bootkit-locale 13bootkit-live-parts | LC_ALL=C sort | head -n 1)" = 13bootkit-live-parts ] ||
+    fail '並び順が想定と違う'
+
+# chroot の代わりに、呼ばれた引数を記録する。
+mkdir -p "$WORK/bin"
+cat > "$WORK/bin/chroot" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$CHROOT_LOG"
+EOF
+chmod +x "$WORK/bin/chroot"
+export CHROOT_LOG="$WORK/chroot.log"
+root=$WORK/root
+make_root() {
+    rm -rf "$root" "$CHROOT_LOG"
+    mkdir -p "$root/etc/default"
+    printf 'LANG=C.UTF-8\n' > "$root/etc/locale.conf"
+    ln -s ../locale.conf "$root/etc/default/locale"
+    printf '%s\n' '# en_GB.UTF-8 UTF-8' '# en_DK.UTF-8 UTF-8' '# ja_JP.UTF-8 UTF-8' '# en_US.UTF-8 UTF-8' > "$root/etc/locale.gen"
+}
+run() { PATH="$WORK/bin:$PATH" sh "$script" "$root"; }
+value() { sed -n "s/^$1=//p" "$root/etc/locale.conf"; }
+expect() {
+    [ "$(value "$1")" = "$2" ] || fail "$1 が $2 でない: $(value "$1")"
+}
+expect_formats() {
+    expect LC_COLLATE C.UTF-8
+    [ "$(readlink "$root/etc/default/locale")" = ../locale.conf ] || fail '/etc/default/locale が locale.conf へのリンクでない'
+    expect LC_TIME en_DK.UTF-8
+    expect LC_NUMERIC C.UTF-8
+    expect LC_PAPER en_GB.UTF-8
+    expect LC_MEASUREMENT en_GB.UTF-8
+    if [ "$(wc -l < "$CHROOT_LOG")" -ne 1 ] || ! grep -qx "$root /usr/sbin/locale-gen --keep-existing" "$CHROOT_LOG"; then
+        fail 'locale-gen を一度だけ流していない'
+    fi
+    grep -qx 'en_GB.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'en_GB を生成しない'
+    grep -qx 'en_DK.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'en_DK を生成しない'
+}
+
+# Live: 英語(米)は英語(英)になる。
+make_root
+printf 'LANG=en_US.UTF-8\n' > "$root/etc/default/locale"
+[ -L "$root/etc/default/locale" ] || fail '前提が違う'
+run
+expect LANG en_GB.UTF-8
+expect_formats
+if grep -qx 'en_US.UTF-8 UTF-8' "$root/etc/locale.gen"; then fail '使わない en_US を生成する'; fi
+# 二度流しても同じ。
+cp "$root/etc/locale.conf" "$WORK/first"
+cp "$root/etc/locale.gen" "$WORK/first.gen"
+rm -f "$CHROOT_LOG"
+run
+cmp "$WORK/first" "$root/etc/locale.conf" || fail '二度目で内容が変わる'
+cmp "$WORK/first.gen" "$root/etc/locale.gen" || fail '二度目で locale.gen が変わる'
+
+# d-i: 基本層の locale.conf(C.UTF-8)が写り、/etc/default/locale は写らない。
+# C.UTF-8 は英語(英)になる。
+make_root
+rm "$root/etc/default/locale"
+run
+expect LANG en_GB.UTF-8
+expect LC_COLLATE C.UTF-8
+expect_formats
+
+# ファイルが無いときも同じ扱い。
+make_root
+rm "$root/etc/default/locale" "$root/etc/locale.conf"
+run
+expect LANG en_GB.UTF-8
+expect LC_COLLATE C.UTF-8
+expect_formats
+
+# Calamares: 英語以外の言語と、決めない書式(通貨など)は残す。決める書式は上書きする。
+# 導入器がリンクでない /etc/default/locale を書いた場合も、その内容を引き継ぐ。
+make_root
+rm "$root/etc/default/locale"
+printf '%s\n' 'LANG=ja_JP.UTF-8' 'LC_MONETARY=ja_JP.UTF-8' 'LC_TIME=ja_JP.UTF-8' 'LC_NUMERIC=ja_JP.UTF-8' > "$root/etc/default/locale"
+run
+expect LANG ja_JP.UTF-8
+expect LC_MONETARY ja_JP.UTF-8
+expect_formats
+grep -qx 'ja_JP.UTF-8 UTF-8' "$root/etc/locale.gen" || fail '選んだ言語を生成しない'
+[ "$(grep -c '^LC_TIME=' "$root/etc/locale.conf")" -eq 1 ] || fail 'LC_TIME が重なる'
+
+# 並べ替えは、前の指定によらず文字コード順にする。
+make_root
+printf '%s\n' 'LANG=en_IE.UTF-8' 'LC_COLLATE=de_DE.UTF-8' > "$root/etc/default/locale"
+run
+expect LANG en_GB.UTF-8
+expect_formats
+if grep -qx 'de_DE.UTF-8 UTF-8' "$root/etc/locale.gen"; then fail '使わない並べ替えの言語を生成する'; fi
+
+# Live は live-config の後に set-locale を流し、起動引数の既定は en_GB にする。
+grep -q 'locales=en_GB.UTF-8 ' "$HERE/auto/config" || fail 'Live の既定の言語が en_GB でない'
+grep -q 'cp config/includes.installer/usr/lib/bootkit/set-locale config/includes.chroot/usr/lib/bootkit/set-locale' "$HERE/auto/config" ||
+    fail '基本層に set-locale を入れていない'
+grep -qx 'if /usr/lib/bootkit/set-locale / > /dev/null 2>&1; then' "$HERE/auto/config" ||
+    fail 'live-config の部品が set-locale を流さない'
+grep -q 'config/includes.chroot/usr/lib/live/config/0055-bootkit-locale' "$HERE/auto/config" ||
+    fail 'live-config の部品を locales(0050)の後に置いていない'
+grep -qx 'locale-gen --keep-existing' "$HERE/auto/config" || fail 'ビルド時に言語を生成しない'
+grep -q 'usr/lib/bootkit/set-locale' "$HERE/config/includes.installer/usr/lib/bootkit/remove-live-parts" ||
+    fail '導入先から set-locale を消さない'
+echo 'ALL PASS: set-locale formats, collation, idempotence and callers'

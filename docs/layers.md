@@ -35,7 +35,7 @@ LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本
 
 diag 層の `openvpn`・`rpcbind`・`nfs-common` は、パッケージの導入時に自動起動が有効になる。使う設定がなく、`rpcbind` は外から接続を受けるので、`auto/layers` が diag 層を作るときに無効にする。Live と導入先の両方に効き、手で start すれば動く。導入先では `remove-live-parts` も同じ有効化のリンクを消す。`openipmi` は BMC の無い機械では起動に失敗し、systemd が degraded になる。diag 層の drop-in `openipmi.service.d/bmc.conf` で、SMBIOS の IPMI 情報(型 38)か ACPI の IPMI 機器(`IPI0001`)があるときだけ起動する。
 
-diag 層は推奨パッケージを入れない(`--no-install-recommends`)。推奨経由で入っていた `pcscd`・`opensc`・`shim-signed`・`grub-efi-amd64-signed`・`mokutil` などは入らない。道具が使う物(`polkitd`・`thin-provisioning-tools`・`python3-pyfuse3`・`usb.ids`・`mtools`・`unzip`・`openipmi`)は `config/layer-packages/diag.list` に書く。UEFI の導入で要る署名付き GRUB と shim は、d-i の grub-installer と Calamares が ISO の pool から入れる。
+diag 層は推奨パッケージを入れない(`--no-install-recommends`)。推奨経由で入っていた `pcscd`・`opensc`・`shim-signed`・`grub-efi-amd64-signed`・`mokutil` などは入らない。道具が使う物(`polkitd`・`thin-provisioning-tools`・`python3-pyfuse3`・`usb.ids`・`mtools`・`unzip`・`openipmi`)は `config/layer-packages/diag.list` に書く。UEFI の導入で要る署名付き GRUB と shim の .deb は、live-build が ISO の pool(`/pool/main`)に入れる。
 
 LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と LAN の機器探し(`avahi-daemon`)を purge する。どれも外から接続を受ける。その後、この層で不要になったパッケージだけを purge する。`apt-get autoremove` をそのまま使うと、下の層の `wakeonlan` まで消してビルドが止まった。
 
@@ -43,11 +43,15 @@ LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と 
 
 survey の起動は `systemd-udev-settle` に依存しない。依存させると、survey を使わない通常の起動でも機器の認識を最大で十数秒待つ。`bootkit-survey-session` が、survey を実行するときだけ `udevadm settle` で待つ。
 
-LXQt の Live では、Debian の `add-calamares-desktop-icon` が作る「Install Debian」アイコンに、`/usr/local/bin/bootkit-install-icon` が信頼済みの印(`metadata::trust`)を付ける。pcmanfm-qt は印の無い起動用ファイルを開く前に確認を出す。`0250-calamares-live-parts.hook.chroot` が自動起動の `Exec` をこのスクリプトに差し替える。Calamares の時刻帯の初期値は、`/etc/calamares/modules/locale.conf` で網の位置情報(`geoip.kde.org`)から決める。
+LXQt の Live では、Debian の `add-calamares-desktop-icon` が作る「Install Debian」アイコンに、`/usr/local/bin/bootkit-install-icon` が信頼済みの印(`metadata::trust`)を付ける。pcmanfm-qt は印の無い起動用ファイルを開く前に確認を出す。`0250-calamares-live-parts.hook.chroot` が自動起動の `Exec` をこのスクリプトに差し替える。Calamares の時刻帯の初期値は、`/etc/calamares/modules/locale.conf` で網の位置情報(`geoip.kde.org`)から決める。位置が分からないときは `Asia/Yakutsk` にする。フックが、`Asia/Yakutsk`、UTC、`Asia/Tokyo` の順に、Calamares の一覧(`zone.tab`)にある最初の時刻帯を選ぶ。`zone.tab` に UTC は無いので、`Asia/Yakutsk` が無ければ `Asia/Tokyo` になる。どれも無ければビルドを止める。
 
 d-i の導入先には、導入の最後に Debian の網の取得元を書く(`finish-install.d/12bootkit-apt-sources`)。導入中の取得元は ISO だけで、apt-setup の網の取得元とセキュリティ更新の生成部(`91security` など)は、この ISO に無い apt-mirror-setup に依存する。そのため preseed では生成部を選ばず(`apt-setup/services-select` を空にする)、`10apt-cdrom-setup` の後で、ISO の行を注釈にし、`deb.debian.org` の本体と `-updates`、`security.debian.org` の `-security` を足す。部品の種類(`main` など)は ISO の行から引き継ぐ。網の行が既にあれば何もしない。
 
 amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を purge する。diag 層には `grub-efi-amd64-bin` の推奨で保護付きの `grub-efi-amd64-signed` と、それに依存する shim が入っており、そのままでは purge が失敗して GRUB が入らない。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-bios-grub` が先に shim と署名付き GRUB を外す。UEFI 導入と arm64 では何もしない。
+
+Calamares で BIOS 起動の機械に導入したときは、diag 層から来た UEFI 用の GRUB と shim(`grub-efi-amd64-bin` など)を、shellprocess の `remove-bios-efi-boot` が purge する。起動ローダーは、その後に Debian の bootloader-config が `grub-pc` を入れる。UEFI 起動の機械では何もしない。
+
+書式は `usr/lib/bootkit/set-locale` が揃える(英語は `en_GB`、日付は `en_DK` の ISO 式、数値は桁区切りなし、用紙と単位は `en_GB`、並べ替えは `C.UTF-8`)。d-i は `finish-install.d/14bootkit-locale`、Calamares は shellprocess、Live は live-config の `0050-locales` の後の `0055-bootkit-locale` から呼ぶ。trixie の基本層では `/etc/default/locale` が `/etc/locale.conf` へのリンクで、d-i は `/etc/default/locale` を写さないので `/etc/locale.conf` に書き、リンクを作り直す。基本層の `0060-bootkit-locales` が `en_GB` と `en_DK` をビルド時に生成する。
 
 hw-detect の `post-base-installer.d/50install-firmware` は、installer の `/usr/lib/firmware` を `cp -a` で導入先へ写す。導入先の `regulatory.db` は `/etc/alternatives/` を指す絶対パスのリンクで、外から写すと installer 側の存在しないパスへ書こうとして失敗する。そのため hook が終了 1 で止まり、続くファームウェアと microcode の登録が行われなかった。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-firmware` が先に実行され、導入先に同じ名前がある項目を installer 側の一覧から外す。また hook は最後に `db_set apt-setup/non-free-firmware true` を行うが、この質問は網から取得元を設定する apt-mirror-setup のテンプレートにあり、この ISO の installer には無い。`50bootkit-firmware` は質問が無いときだけ、同じ名前の真偽値の質問を `usr/lib/bootkit/apt-setup-firmware.templates` から登録する。
 

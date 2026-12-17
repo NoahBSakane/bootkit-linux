@@ -15,6 +15,7 @@ rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf \
     config/includes.chroot/usr/local/bin/bootkit-install-icon \
     config/includes.chroot/etc/systemd/system/openipmi.service.d/bmc.conf \
     config/includes.chroot/usr/lib/bootkit/remove-live-parts \
+    config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot \
     config/hooks/live/0250-calamares-live-parts.hook.chroot
 case "$FLAVOR" in
 	cli) ;;
@@ -99,7 +100,7 @@ unpack:
           - "/var/lib/apt/lists"
           - "/var/log"
 EOF
-        # 時刻帯は網の位置情報から決める。位置が分からないときは Asia/Yakutsk。
+        # 時刻帯は網の位置情報から決める。位置が分からないときは Asia/Yakutsk(0250 の hook が一覧と照らす)。
         cat > config/includes.chroot/etc/calamares/modules/locale.conf <<'EOF'
 ---
 region: "Asia"
@@ -126,11 +127,19 @@ EOF
         cp "$source_dir/config/includes.installer/usr/lib/bootkit/remove-live-parts" \
             config/includes.chroot/usr/lib/bootkit/remove-live-parts
         chmod +x config/includes.chroot/usr/lib/bootkit/remove-live-parts
+        # BIOS の導入先から UEFI 用の GRUB と shim を外し、書式を揃える。Debian Installer 側は
+        # grub-installer と finish-install.d/14bootkit-locale が同じことをする。
+        # set-locale は基本層にある(auto/config)。
+        cp "$source_dir/config/includes.installer/usr/lib/bootkit/remove-bios-efi-boot" \
+            config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot
+        chmod +x config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot
         cat > config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf <<'EOF'
 ---
 dontChroot: true
 timeout: 60
 script:
+    - command: "/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"
+    - command: "/usr/lib/bootkit/set-locale ${ROOT}"
     - command: "/usr/lib/bootkit/remove-live-parts ${ROOT}"
 EOF
         cat > config/hooks/live/0250-calamares-live-parts.hook.chroot <<'EOF'
@@ -147,8 +156,23 @@ icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
 [ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
-# 位置が分からないときの時刻帯が Calamares の一覧(zone.tab)にあることを確かめる。
-grep -q '[[:space:]]Asia/Yakutsk[[:space:]]' /usr/share/zoneinfo/zone.tab
+# 位置が分からないときの時刻帯を、Asia/Yakutsk、UTC、Asia/Tokyo の順に、Calamares の一覧(zone.tab)に
+# あるものから選ぶ。zone.tab に UTC は無いので、Asia/Yakutsk が無ければ Asia/Tokyo になる。
+locale=/etc/calamares/modules/locale.conf
+fallback=
+for zone in Asia/Yakutsk Etc/UTC Asia/Tokyo; do
+    if awk -v zone="$zone" '$1 !~ /^#/ && $3 == zone { found = 1 } END { exit !found }' /usr/share/zoneinfo/zone.tab; then
+        fallback=$zone
+        break
+    fi
+done
+[ -n "$fallback" ]
+[ "$(grep -c '^region: "Asia"$' "$locale")" = 1 ]
+[ "$(grep -c '^zone: "Yakutsk"$' "$locale")" = 1 ]
+sed -e "s|^region: \"Asia\"\$|region: \"${fallback%%/*}\"|" -e "s|^zone: \"Yakutsk\"\$|zone: \"${fallback#*/}\"|" \
+    "$locale" > "$locale.bootkit"
+cat "$locale.bootkit" > "$locale"
+rm "$locale.bootkit"
 sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
 cat "$icon.bootkit" > "$icon"
 rm "$icon.bootkit"

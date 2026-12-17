@@ -87,6 +87,15 @@ IceWM では、携帯回線モデムを管理する ModemManager を削除する
 
 時刻は systemd-timesyncd が網から合わせる(Live と導入先)。Live の時刻帯は既定で `Asia/Tokyo`。起動メニューでカーネルの起動オプションの `timezone=Asia/Tokyo` を `timezone=Etc/UTC` に変更すると、UTC で起動する。LXQt の Calamares は、網の位置情報(`geoip.kde.org`)から時刻帯の初期値を決め、選んだ時刻帯を Live にも反映する。位置が分からないときの初期値は `Asia/Yakutsk`。
 
+## 書式
+
+Live と導入先(d-i・Calamares)の書式は次のとおり。英語の表示は英国式(`en_GB.UTF-8`)。英語以外の言語を Calamares で選んだときは、言語と通貨などの書式はその言語のまま、下の項目だけを揃える。キーボード配列はこの設定と別に決まる。
+
+- 日付と時刻: ISO 式(`2026-12-17`、年は 4 桁)、24 時間表示(`LC_TIME=en_DK.UTF-8`)。
+- 数値: 桁区切りなし、小数点は `.`(`LC_NUMERIC=C.UTF-8`)。
+- 用紙と単位: A4 と SI 単位(`en_GB.UTF-8`)。
+- 並べ替え: 文字コード順(`LC_COLLATE=C.UTF-8`)。
+
 ## SSH
 
 Live の全フレーバーで、SSH サーバーは既定では起動しない。必要なときは Live の端末で `ssh-on` を実行する。案内に従って Live ユーザー `user` のパスワードを変更すると、SSH サーバーを起動し、接続先のアドレスを表示する。root で実行した場合も `user` のパスワードを変更する。パスワードの変更に失敗した場合は起動しない。

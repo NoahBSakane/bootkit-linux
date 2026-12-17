@@ -59,7 +59,7 @@ check_icewm() {
     if grep -q 'fcitx5' config/includes.chroot/etc/skel/.xinitrc; then
         fail 'X の開始時に Fcitx5 を起動している'
     fi
-    contains lb.log 'boot=live components quiet locales=en_US.UTF-8 keyboard-layouts=jp timezone=Asia/Tokyo'
+    contains lb.log 'boot=live components quiet locales=en_GB.UTF-8 keyboard-layouts=jp timezone=Asia/Tokyo'
 }
 check_clean() {
     run_config "$1"

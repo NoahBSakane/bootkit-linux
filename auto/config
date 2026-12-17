@@ -47,6 +47,33 @@ chmod +x config/includes.chroot/etc/initramfs-tools/scripts/init-top/bootkit-saf
 mkdir -p config/includes.chroot/usr/lib/live/boot
 cp auto/bootkit-toram config/includes.chroot/usr/lib/live/boot/9995-bootkit-toram.sh
 chmod 0644 config/includes.chroot/usr/lib/live/boot/9995-bootkit-toram.sh
+# 書式を揃える(ISO 式の日付、24 時間、桁区切りなし、A4 と SI、英語は GB、文字コード順の並べ替え)。導入先は d-i と Calamares が
+# 同じスクリプトを使う。Live では live-config の locales(0050)の後に流す。使う言語はビルド時に生成しておく。
+mkdir -p config/includes.chroot/usr/lib/bootkit config/includes.chroot/usr/lib/live/config
+cp config/includes.installer/usr/lib/bootkit/set-locale config/includes.chroot/usr/lib/bootkit/set-locale
+chmod +x config/includes.chroot/usr/lib/bootkit/set-locale
+cat > config/includes.chroot/usr/lib/live/config/0055-bootkit-locale <<'EOF'
+#!/bin/sh
+# 起動引数の locales= で決まった言語に、bootkit の書式を足す(/usr/lib/bootkit/set-locale)。
+# 0050 は LANG だけを systemd の環境に渡すので、足した書式も渡す。
+if /usr/lib/bootkit/set-locale / > /dev/null 2>&1; then
+    systemctl set-environment $(grep '^LC_' /etc/locale.conf) 2> /dev/null || :
+else
+    echo ' bootkit-locale: WARNING: could not set the locale formats' >&2
+fi
+EOF
+chmod +x config/includes.chroot/usr/lib/live/config/0055-bootkit-locale
+cat > config/hooks/live/0060-bootkit-locales.hook.chroot <<'EOF'
+#!/bin/sh
+# Live の起動を待たせないよう、書式に使う言語を先に生成しておく。
+set -eu
+for locale in en_GB.UTF-8 en_DK.UTF-8; do
+    sed -i "s/^# *$locale UTF-8\$/$locale UTF-8/" /etc/locale.gen
+    grep -qx "$locale UTF-8" /etc/locale.gen
+done
+locale-gen --keep-existing
+EOF
+chmod +x config/hooks/live/0060-bootkit-locales.hook.chroot
 case "$ARCH" in
 	amd64) BOOTLOADERS="syslinux,grub-efi"; MEMTEST="memtest86+" ;;
 	arm64) BOOTLOADERS="grub-efi"; MEMTEST="none" ;;
@@ -86,5 +113,5 @@ lb config noauto \
 	--iso-application "bootkit-linux" \
 	--iso-publisher "NoahBSakane" \
 	--iso-volume "BOOTKIT-LINUX-$ARCH" \
-	--bootappend-live "boot=live components quiet locales=en_US.UTF-8 keyboard-layouts=jp timezone=Asia/Tokyo" \
+	--bootappend-live "boot=live components quiet locales=en_GB.UTF-8 keyboard-layouts=jp timezone=Asia/Tokyo" \
 	"${@}"

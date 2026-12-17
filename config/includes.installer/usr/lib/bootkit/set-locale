@@ -1,0 +1,60 @@
+#!/bin/sh
+# 書式を揃える。英語は GB、日付は ISO 式(en_DK: 年は 4 桁、時刻は 24 時間)、
+# 数値は桁区切りなし(C.UTF-8)、用紙と単位は A4 と SI(en_GB)。
+# 並べ替え(LC_COLLATE)は文字コード順(C.UTF-8)。
+# 英語以外の言語(LANG)と、ここで決めない書式(通貨など)は残す。
+# 使い方: set-locale ROOT。ROOT の /etc/locale.conf と /etc/locale.gen を書き換え、locale-gen を流す。
+# trixie の locales は /etc/default/locale を /etc/locale.conf へのリンクにする。導入器がリンクでない
+# /etc/default/locale を書いていたら、その内容を引き継いでリンクに戻す。
+set -eu
+root=${1:?usage: set-locale ROOT}
+conf=$root/etc/locale.conf
+legacy=$root/etc/default/locale
+gen=$root/etc/locale.gen
+src=$conf
+if [ -f "$legacy" ] && [ ! -L "$legacy" ]; then src=$legacy; fi
+keys='LANG LC_TIME LC_NUMERIC LC_PAPER LC_MEASUREMENT LC_COLLATE LC_ALL'
+
+get() {
+    [ -f "$src" ] || return 0
+    sed -n "s/^$1=//p" "$src" | tail -n 1 | tr -d '"'
+}
+
+lang=$(get LANG)
+case $lang in
+    '' | C | C.* | POSIX | en_*) lang=en_GB.UTF-8 ;;
+esac
+
+[ -f "$gen" ] || : > "$gen"
+for locale in en_GB.UTF-8 en_DK.UTF-8 "$lang"; do
+    case $locale in C.* | *[!A-Za-z0-9_.@-]*) continue ;; esac
+    line="$locale ${locale##*.}"
+    if grep -qx "$line" "$gen"; then
+        continue
+    elif grep -qx "# *$line" "$gen"; then
+        sed "s/^# *$line\$/$line/" "$gen" > "$gen.bootkit"
+        cat "$gen.bootkit" > "$gen"
+        rm "$gen.bootkit"
+    else
+        echo "$line" >> "$gen"
+    fi
+done
+
+{
+    if [ -f "$src" ]; then
+        # shellcheck disable=SC2086  # 鍵の名前は空白を含まない
+        printf '^%s=\n' $keys > "$conf.bootkit-keys"
+        grep -v -f "$conf.bootkit-keys" "$src" || true
+        rm "$conf.bootkit-keys"
+    fi
+    printf '%s\n' "LANG=$lang" LC_TIME=en_DK.UTF-8 LC_NUMERIC=C.UTF-8 \
+        LC_PAPER=en_GB.UTF-8 LC_MEASUREMENT=en_GB.UTF-8 LC_COLLATE=C.UTF-8
+} > "$conf.bootkit"
+rm -f "$conf"
+mv "$conf.bootkit" "$conf"
+chmod 0644 "$conf"
+mkdir -p "$root/etc/default"
+rm -f "$legacy"
+ln -s ../locale.conf "$legacy"
+
+chroot "$root" /usr/sbin/locale-gen --keep-existing

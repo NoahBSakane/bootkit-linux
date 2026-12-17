@@ -20,6 +20,9 @@ etc/calamares/modules/unpackfs.conf
 etc/calamares/modules/shellprocess-bootkit-live-parts.conf
 etc/calamares/modules/locale.conf
 usr/local/bin/bootkit-install-icon
+usr/lib/live/config/0055-bootkit-locale
+usr/lib/bootkit/remove-bios-efi-boot
+usr/lib/bootkit/set-locale
 usr/lib/bootkit/remove-live-parts'
 kept='usr/lib/live/boot/9990-main.sh
 usr/local/bin/survey

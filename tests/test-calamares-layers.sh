@@ -34,6 +34,16 @@ PY
         # shellcheck disable=SC2016
         grep -qx '    - command: "/usr/lib/bootkit/remove-live-parts ${ROOT}"' "$shellconf" ||
             { echo 'FAIL: shellprocess does not run remove-live-parts on ROOT' >&2; exit 1; }
+        # shellcheck disable=SC2016
+        if [ "$(grep -c '^    - command: "/usr/lib/bootkit/' "$shellconf")" != 3 ] ||
+            ! grep -qx '    - command: "/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"' "$shellconf" ||
+            ! grep -qx '    - command: "/usr/lib/bootkit/set-locale ${ROOT}"' "$shellconf"; then
+            echo 'FAIL: shellprocess does not run the BIOS cleanup and locale scripts' >&2; exit 1
+        fi
+        cmp "$HERE/config/includes.installer/usr/lib/bootkit/remove-bios-efi-boot" "$(dirname "$remover")/remove-bios-efi-boot" ||
+            { echo 'FAIL: LXQt remove-bios-efi-boot differs from the installer copy' >&2; exit 1; }
+        [ ! -e "$(dirname "$remover")/set-locale" ] ||
+            { echo 'FAIL: LXQt layer duplicates set-locale from the base layer' >&2; exit 1; }
         grep -qx 'dontChroot: true' "$shellconf" ||
             { echo 'FAIL: shellprocess runs inside the target' >&2; exit 1; }
         [ -x "$hook" ] || { echo 'FAIL: Calamares live-parts hook is missing' >&2; exit 1; }
@@ -52,8 +62,10 @@ PY
         grep -qx '    gio set -t string "$icon" metadata::trust true' "$iconscript" ||
             { echo 'FAIL: install icon is not marked trusted' >&2; exit 1; }
         cp "$hook" "$WORK/0250.hook"
+        cp "$localeconf" "$WORK/locale.conf"
     else
-        for path in "$config" "$remover" "$shellconf" "$hook" "$localeconf" "$iconscript"; do
+        for path in "$config" "$remover" "$shellconf" "$hook" "$localeconf" "$iconscript" \
+            "$(dirname "$remover")/set-locale" "$(dirname "$remover")/remove-bios-efi-boot"; do
             [ ! -e "$path" ] || { echo "FAIL: LXQt-only file outside LXQt: $path" >&2; exit 1; }
         done
     fi
@@ -63,8 +75,13 @@ done
 fixture=$WORK/fixture
 mkdir -p "$fixture/modules"
 # The hook runs from inside the fixture so that the path may hold spaces.
-sed -e "s#/etc/calamares#.#g" -e "s#/etc/xdg/autostart#.#g" "$WORK/0250.hook" > "$WORK/0250-local.hook"
+sed -e "s#/etc/calamares#.#g" -e "s#/etc/xdg/autostart#.#g" -e "s#/usr/share/zoneinfo#./zoneinfo#g" \
+    "$WORK/0250.hook" > "$WORK/0250-local.hook"
 write_fixture() {
+    mkdir -p "$fixture/zoneinfo"
+    cp "$WORK/locale.conf" "$fixture/modules/locale.conf"
+    printf '%s\n' '# comment Asia/Yakutsk' 'JP\t+353916+1394441\tAsia/Tokyo' \
+        'RU\t+6200+12940\tAsia/Yakutsk\tMSK+06 - Lena River' | sed 's/\\t/\t/g' > "$fixture/zoneinfo/zone.tab"
     cat > "$fixture/calamares-desktop-icon.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
@@ -111,12 +128,21 @@ packages = yaml.safe_load(open(root + '/modules/packages.conf'))
 assert packages['operations'][0]['remove'] == [
     'live-boot', 'calamares-settings-debian', 'calamares', 'live-boot-initramfs-tools']
 PY2
+grep -qx 'zone: "Yakutsk"' "$fixture/modules/locale.conf" ||
+    { echo 'FAIL: fallback time zone is not Asia/Yakutsk' >&2; exit 1; }
 [ "$(grep '^Exec=' "$fixture/calamares-desktop-icon.desktop")" = 'Exec=bootkit-install-icon' ] ||
     { echo 'FAIL: install icon autostart was not replaced' >&2; exit 1; }
 grep -qx 'NoDisplay=true' "$fixture/calamares-desktop-icon.desktop" ||
     { echo 'FAIL: install icon autostart lost its other lines' >&2; exit 1; }
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ran twice' >&2; exit 1
+fi
+# Asia/Yakutsk が一覧に無ければ、UTC は zone.tab に無いので Asia/Tokyo を選ぶ。
+write_fixture
+sed -i '/Yakutsk/d' "$fixture/zoneinfo/zone.tab"
+(cd "$fixture" && sh "$WORK/0250-local.hook")
+if ! grep -qx 'region: "Asia"' "$fixture/modules/locale.conf" || ! grep -qx 'zone: "Tokyo"' "$fixture/modules/locale.conf"; then
+    echo 'FAIL: fallback time zone did not move on to Asia/Tokyo' >&2; exit 1
 fi
 write_fixture
 sed -i '/initramfscfg/d' "$fixture/settings.conf"

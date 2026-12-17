@@ -1,0 +1,7 @@
+#!/bin/sh
+# 導入先の書式を揃える(ISO 式の日付、24 時間、桁区切りなし、A4 と SI、英語は GB)。
+# 並べ替えは文字コード順。失敗しても導入は止めず、syslog に残す。
+if ! /usr/lib/bootkit/set-locale /target; then
+    logger -t bootkit 'WARNING: could not set the locale formats on the target'
+fi
+exit 0

@@ -160,6 +160,9 @@ build_layer() {
             ;;
         lxqt)
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0250-calamares-live-parts.hook.chroot"
+            # 導入アイコンを作る add-calamares-desktop-icon は xdg-user-dir が無いと黙って失敗する。
+            chroot "$merged" test -x /usr/bin/xdg-user-dir ||
+                { echo 'LXQt layer lacks xdg-user-dir; the install icon would not appear' >&2; return 1; }
             # 印刷(cups)と、LAN の機器を探す avahi は推奨経由で入り、外から接続を受ける。
             # Live と Calamares の導入先では使わないので外す。
             # purge の postrm は空のディレクトリを rmdir する(apparmor の disable など)。

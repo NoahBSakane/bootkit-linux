@@ -55,6 +55,11 @@ assert conf['geoip'] == {'style': 'json', 'url': 'https://geoip.kde.org/v1/calam
 assert (conf['region'], conf['zone']) == ('Asia', 'Yakutsk')
 PY
         [ -x "$iconscript" ] || { echo 'FAIL: install icon script is missing' >&2; exit 1; }
+        # diag は推奨を入れないので、アイコン(xdg-user-dir)と UEFI の導入先の shim は LXQt が自分で入れる。
+        for package in xdg-user-dirs shim-signed "grub-efi-$(dpkg --print-architecture)-signed" mokutil; do
+            grep -qx "$package" "$WORK/config/package-lists/lxqt.list.chroot" ||
+                { echo "FAIL: LXQt layer does not install $package" >&2; exit 1; }
+        done
         sh -n "$iconscript"
         grep -qx 'add-calamares-desktop-icon' "$iconscript" ||
             { echo 'FAIL: install icon script does not create the icon' >&2; exit 1; }

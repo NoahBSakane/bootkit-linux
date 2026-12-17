@@ -68,6 +68,11 @@ case "$FLAVOR" in
 	lxqt)
 		mkdir -p config/package-lists
 		printf '%s\n' live-task-lxqt calamares calamares-settings-debian gparted > config/package-lists/lxqt.list.chroot
+        # diag は推奨パッケージを入れないので、LXQt が下の層の推奨に頼っていた物をここで入れる。
+        # xdg-user-dirs: add-calamares-desktop-icon がデスクトップの場所を引く(無いと導入アイコンが出ない)。
+        # shim と署名済み GRUB: Calamares が UEFI の導入先へ入れる(無いとセキュアブートで起動しない)。
+        lxqt_arch=${3:-$(dpkg --print-architecture)}
+        printf '%s\n' xdg-user-dirs shim-signed "grub-efi-$lxqt_arch-signed" mokutil >> config/package-lists/lxqt.list.chroot
         # Replace calamares-settings-debian's /etc module config after installation.
         # Only the LXQt layer contains Calamares and this three-image config.
         mkdir -p config/includes.chroot/etc/calamares/modules

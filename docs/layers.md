@@ -33,7 +33,11 @@ LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本
 
 導入先には Live 用の bootkit の部品を残さない。対象は安全モードの `bootkit-safe`(init-top スクリプト・initramfs hook・それを依存に書いた `init-top/udev` の上書き)、toram の `9995-bootkit-toram.sh`、Live 用の `ssh-on`、検査モードの自動起動(`bootkit-survey.service`・tty1 の自動ログイン・`bootkit-survey-session`)、bootkit が置く Calamares の設定、Debian Installer が起動引数の `bootkit.flavor=` をモジュールの引数と見なして `/etc/modprobe.d/local.conf` に書く `options bootkit` の行。検査の道具 `survey` と `hw-*` は導入先でも使えるように残す。削除は `config/includes.installer/usr/lib/bootkit/remove-live-parts` が行う。d-i では `finish-install.d/13bootkit-live-parts` が、live-installer の `14remove-live-packages` による `live-boot` などの削除と initramfs の再生成より前に実行する。Calamares 本体が導入先にあれば、同じ手順で purge する。LXQt の Calamares では、同じスクリプトを `shellprocess@bootkit-live-parts` として `initramfscfg` の直前に実行し、`packages` の削除一覧に `calamares` と `live-boot-initramfs-tools` を加える。後者は Debian の削除一覧になく、残すと導入先の initrd に live の scripts が入る(d-i では `14remove-live-packages` が消す)。差し込み位置が `calamares-settings-debian` の設定で一つに定まらない場合はビルドを止める。どちらの経路でも、削除に失敗しても導入は続ける。
 
+導入先では、diag 層の `openvpn`・`rpcbind`・`nfs-common` の自動起動も外す。これらはパッケージの導入時に有効になるが、導入先には使う設定がなく、`rpcbind` は外から接続を受ける。同じ `remove-live-parts` が有効化のリンクを消す。`systemctl disable` と同じ扱いで、パッケージを更新しても戻らず、手で start すれば動く。Live では従来どおり動く。
+
 amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を purge する。diag 層には `grub-efi-amd64-bin` の推奨で保護付きの `grub-efi-amd64-signed` と、それに依存する shim が入っており、そのままでは purge が失敗して GRUB が入らない。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-bios-grub` が先に shim と署名付き GRUB を外す。UEFI 導入と arm64 では何もしない。
+
+hw-detect の `post-base-installer.d/50install-firmware` は、installer の `/usr/lib/firmware` を `cp -a` で導入先へ写す。導入先の `regulatory.db` は `/etc/alternatives/` を指す絶対パスのリンクで、外から写すと installer 側の存在しないパスへ書こうとして失敗する。そのため hook が終了 1 で止まり、続くファームウェアと microcode の登録が行われなかった。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-firmware` が先に実行され、導入先に同じ名前がある項目を installer 側の一覧から外す。また hook は最後に `db_set apt-setup/non-free-firmware true` を行うが、この質問は網から取得元を設定する apt-mirror-setup のテンプレートにあり、この ISO の installer には無い。`50bootkit-firmware` は質問が無いときだけ、同じ名前の真偽値の質問を `usr/lib/bootkit/apt-setup-firmware.templates` から登録する。
 
 ## 検証
 

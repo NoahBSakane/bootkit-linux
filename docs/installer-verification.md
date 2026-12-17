@@ -74,7 +74,7 @@ CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ)で導入した。
   - 修正前は grub-installer が終了 1 で失敗した。grub-pc を入れる前の `dpkg -P` が、診断層の署名付き GRUB(Protected)と、それに依存する shim で止まっていた。mataPad の層には EFI の GRUB が無いので失敗しない。
   - 導入中に `post-base-installer.d/50bootkit-bios-grub` で shim 一式と署名付き GRUB を外すようにした(`tests/test-bios-grub.sh`)。
   - 修正後の ISO では GRUB が 3 台すべてに入り、ディスクだけで起動した。`/dev/md0` は clean で、ログイン画面まで出た。
-  - 導入中に hw-detect の `50install-firmware` が終了 1 を返した警告が出たが、導入は続いた(未調査)。
+  - 導入中に hw-detect の `50install-firmware` が終了 1 を返した警告が出たが、導入は続いた(2026-12-17 に原因を特定して修正)。
 - amd64 BIOS、Calamares(lxqt、ディスク全体を消去、MBR):
   - GUI を最後まで操作して導入し、ディスクから起動して SDDM から LXQt にログインした。導入器のアイコンは無い。
   - 導入先に Calamares 本体と設定、ssh-on、bootkit-safe、`/usr/lib/bootkit`、survey の自動起動、`modprobe.d/local.conf` は無い。survey の道具と startlxqt はある。
@@ -82,3 +82,22 @@ CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ)で導入した。
   - BIOS の導入先に grub-pc と EFI の GRUB・shim が並んで入るのは Debian の Calamares の動作のまま(起動に影響なし)。
 
 未実施は実機(Ventoy からの起動)と、フレーバーの未知の値・層の欠落・mount 失敗の異常系。
+
+## 結果(2026-12-17)
+
+CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ、外への名前解決なし)で導入し、導入先を起動して調べた。
+
+- amd64 BIOS、icewm、mataPad の preseed、3 台の RAID 1:
+  - `50install-firmware` の終了 1 は、導入先の `regulatory.db`(`/etc/alternatives/` への絶対パスのリンク)へ導入先の外から `cp -a` で書いたためだった。`50bootkit-firmware` を足した後は写す処理が通り、microcode の登録まで進んだ。
+  - 続いて最後の `db_set apt-setup/non-free-firmware` が質問なしで 10 を返し、終了 10 になった。質問は apt-mirror-setup のテンプレートにあり、この ISO の installer には無い。同じ hook で質問を登録するようにした。
+  - 導入先では `openvpn`・`rpcbind`・`nfs-client.target` が無効で、待ち受けるポートは無い。`regulatory.db` のリンクは元のまま。`mtr-packet` などのファイルの権限属性(capability)は保たれていた。
+- amd64 BIOS、Calamares(lxqt、ディスク全体を消去、MBR):
+  - 導入先の `openvpn`・`rpcbind`・`nfs-client.target` は無効。Calamares 本体と Live 用の部品は無い。
+
+両方の導入先で見つかった、修正していない動作は次のとおり。
+
+- `openipmi.service`(diag 層の ipmitool の推奨で入る)が、IPMI の無い機械では起動に失敗し、systemd が degraded になる。
+- d-i の導入先の取得元は ISO(cdrom)だけ。apt-setup の `91security` は apt-mirror-setup が作る一覧を読めずに終了 1 になり、網の有無に関係なくセキュリティ更新の取得元が入らない。Calamares の導入先には網の取得元が入る。
+- d-i の導入先は `LANG=C.UTF-8` になる。基本層の `/etc/locale.conf` に既に `LANG=` があり、preseed の `en_US.UTF-8` が書き込まれない。
+- 時刻を合わせる部品(systemd-timesyncd・chrony)が無い。
+- Calamares の初期値は America/New_York・us 配列。起動すると Live の配列と時刻帯も変わる。導入先に導入の記録が残らない。

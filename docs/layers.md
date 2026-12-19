@@ -47,7 +47,7 @@ LXQt の Live では、Debian の `add-calamares-desktop-icon` が作る「Insta
 
 d-i の導入先には、導入の最後に Debian の網の取得元を書く(`finish-install.d/12bootkit-apt-sources`)。導入中の取得元は ISO だけで、apt-setup の網の取得元とセキュリティ更新の生成部(`91security` など)は、この ISO に無い apt-mirror-setup に依存する。そのため preseed では生成部を選ばず(`apt-setup/services-select` を空にする)、`10apt-cdrom-setup` の後で、ISO の行を注釈にし、`deb.debian.org` の本体と `-updates`、`security.debian.org` の `-security` を足す。部品の種類(`main` など)は ISO の行から引き継ぐ。網の行が既にあれば何もしない。
 
-amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を purge する。diag 層には保護付きの `grub-efi-amd64-signed` と、それに依存する shim が入っており、そのままでは purge が失敗して GRUB が入らない。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-bios-grub` が先に shim と署名付き GRUB を外す。UEFI 導入と arm64 では何もしない。
+amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を purge する。diag 層には保護付きの `grub-efi-amd64-signed` と、それに依存する shim が入っており、そのままでは purge が失敗して GRUB が入らない。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-bios-grub` が先に shim と署名付き GRUB を外す。BIOS の導入先では使わない `mokutil` も外す(Calamares の BIOS 導入では `remove-bios-efi-boot` が同じものを外す)。UEFI 導入と arm64 では何もしない。
 
 Calamares で BIOS 起動の機械に導入したときは、diag 層から来た UEFI 用の GRUB と shim(`grub-efi-amd64-bin` など)を、shellprocess の `remove-bios-efi-boot` が purge する。起動ローダーは、その後に Debian の bootloader-config が `grub-pc` を入れる。UEFI 起動の機械では何もしない。
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Calamares で BIOS 起動の機械に導入したとき、診断層から来た UEFI 用の GRUB と shim を外す。
+# Calamares で BIOS 起動の機械に導入したとき、診断層から来た UEFI 用の GRUB と shim、Secure Boot の鍵を扱う mokutil を外す。
 # 起動ローダーは後の bootloader-config が grub-pc を入れる。UEFI 起動の機械では何もしない。
 # d-i の BIOS 導入では grub-installer が同じものを外す(post-base-installer.d/50bootkit-bios-grub)。
 # 使い方: remove-bios-efi-boot ROOT
@@ -9,7 +9,7 @@ firmware=${BOOTKIT_EFI_DIR:-/sys/firmware/efi}
 [ ! -d "$firmware" ] || exit 0
 pkgs=
 for pkg in shim-signed shim-helpers-amd64-signed shim-signed-common shim-unsigned \
-    grub-efi-amd64-signed grub-efi-amd64 grub-efi-amd64-unsigned grub-efi-amd64-bin grub-efi-ia32-bin; do
+    grub-efi-amd64-signed grub-efi-amd64 grub-efi-amd64-unsigned grub-efi-amd64-bin grub-efi-ia32-bin mokutil; do
     # shellcheck disable=SC2016  # dpkg-query の書式で、シェルの変数ではない
     if chroot "$root" dpkg-query -W -f '${db:Status-Abbrev}' "$pkg" 2>/dev/null | grep -q '^ii'; then
         pkgs="$pkgs $pkg"

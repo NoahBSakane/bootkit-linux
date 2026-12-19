@@ -3,6 +3,7 @@
 # diag 層には grub-efi-amd64-bin の推奨で署名付き GRUB と shim が入っている。
 # grub-efi-amd64-signed は保護付きで、shim-signed は grub-efi-amd64-bin に依存するため、
 # その purge が失敗して GRUB が入らない。先に shim と署名付き GRUB を外し、grub-installer の purge を通す。
+# Secure Boot の鍵を扱う mokutil も BIOS の導入先では使わないので、あわせて外す。
 # 判定は grub-installer と同じく archdetect による。外せなくても導入は止めず、grub-installer に任せる。
 set -u
 target=${BOOTKIT_TARGET:-/target}
@@ -14,7 +15,7 @@ case $arch in
     *) exit 0 ;;
 esac
 pkgs=
-for pkg in shim-signed shim-helpers-amd64-signed shim-signed-common shim-unsigned grub-efi-amd64-signed; do
+for pkg in shim-signed shim-helpers-amd64-signed shim-signed-common shim-unsigned grub-efi-amd64-signed mokutil; do
     if [ -f "$target/var/lib/dpkg/info/$pkg.list" ] || [ -f "$target/var/lib/dpkg/info/$pkg:amd64.list" ]; then
         pkgs="$pkgs $pkg"
     fi

@@ -42,6 +42,7 @@ require(set('openssh-server mdadm btrfs-progs smartmontools live-boot live-confi
         '基本層の必須パッケージが欠落')
 require({'e2fsprogs', 'kmod', 'util-linux', 'procps', 'coreutils', 'sudo'} <= base,
         '移管した基本パッケージが基本層に無い')
+require('systemd-timesyncd' in base, '基本層に時刻合わせ(systemd-timesyncd)が無い')
 require(not ({'nwipe', 'chntpw', 'dislocker', 'clonezilla', 'cockpit'} & base),
         '基本層に差分パッケージが混入')
 # 2725ad8 の参照集合に無い keyboard 設定の追加導入は、基本層に入れない。
@@ -55,6 +56,12 @@ for arch in ('amd64', 'arm64'):
     subprocess.run(['sh', 'auto/flavor', 'diag', str(target), arch], cwd=root, check=True)
     names = packages(target / 'diag.packages')
     require(set(required) <= set(names), '共通パッケージが欠落')
+    require('openipmi' in names, 'openipmi が diag 層に無い')
+    dropin = target / 'config/includes.chroot/etc/systemd/system/openipmi.service.d/bmc.conf'
+    require(dropin.read_text() == '[Unit]\n'
+            'ConditionPathExists=|/sys/firmware/dmi/entries/38-0\n'
+            'ConditionPathExistsGlob=|/sys/bus/acpi/devices/IPI0001:*\n',
+            'openipmi が BMC のある機械だけで起動する条件になっていない')
     require(all(n == 1 for n in Counter(names).values()), '共通パッケージが重複')
     require(not (base & set(names)), '基本層と diag 層の指定が重複')
     require(not (console_setup & set(names)), '参照に無い console-setup が diag 層に混入')

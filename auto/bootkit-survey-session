@@ -13,6 +13,8 @@ for arg in $(cat "${BOOTKIT_CMDLINE:-/proc/cmdline}"); do
 done
 case "$profile" in edge14-0578|g560|generic) ;; *) exit 0 ;; esac
 [ "$safe" = 1 ] || { echo 'ERROR: safe mode required; automatic survey stopped'; exit 1; }
+# 機器の認識を待つ。survey を使うときだけ待ち、通常の起動を遅らせない。
+udevadm settle --timeout=60 || echo 'WARNING: device detection did not finish; continuing'
 survey --profile "$profile"
 # /etc/profile を読まず、GUI の自動起動を避けて root シェルを残す。
 exec /bin/sh -i

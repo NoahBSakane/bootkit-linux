@@ -27,9 +27,22 @@ cat > "$WORK/bin/umount" <<'STUB'
 #!/bin/sh
 rm -f "$1/bootkit-matapad.conf"
 STUB
-for stub in udevadm modprobe; do
+for stub in udevadm modprobe depmod logger; do
     printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/$stub"
 done
+# 拒否したときの電源断を、試験では記録だけにする(本物を呼ばない)。
+cat > "$WORK/bin/poweroff" <<'STUB'
+#!/bin/sh
+printf 'poweroff\n' >> "$WORK/calls"
+STUB
+cat > "$WORK/bin/anna-install" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$*" >> "$WORK/anna"
+STUB
+cat > "$WORK/bin/mdadm" <<'STUB'
+#!/bin/sh
+printf 'mdadm %s\n' "$*" >> "$WORK/calls"
+STUB
 cat > "$WORK/bin/debconf-set-selections" <<'STUB'
 #!/bin/sh
 cmp "$1" "$WORK/cdrom/preseed-matapad-raid1.cfg"
@@ -38,8 +51,10 @@ STUB
 cat > "$media/disk-guard.sh" <<'STUB'
 #!/bin/sh
 set -e
-sh "$GUARD" "$@" --sysfs "$WORK/sys"
-printf 'guard %s\n' "$2" >> "$WORK/calls"
+expect_arg=$2
+sh "$GUARD" "$@" --sysfs "$WORK/sys" --dev "$WORK/dev"
+shift 2
+printf 'guard %s %s\n' "$expect_arg" "$*" >> "$WORK/calls"
 STUB
 chmod +x "$WORK/bin/"*
 GUARD=$HERE/config/includes.binary/disk-guard.sh
@@ -75,10 +90,15 @@ for drive in 'sda:35:Fixture A' 'nvme0n1:45:Fixture B' 'sdc:55:Fixture C'; do
     printf '%s\n' "$((${rest%%:*} * 1953125))" > "$dir/size"
     printf '%s\n' "${rest#*:}" > "$dir/device/model"
 done
+mkdir -p "$WORK/dev"
+for name in sda nvme0n1 sdc; do
+    truncate -s "$(($(cat "$WORK/sys/block/$name/size") * 512))" "$WORK/dev/$name"
+done
+# 消してよいと書いていない conf は、空のディスクだけを通す。SMART は読めない(smartctl を用意しない)ので見ない。
 : > "$WORK/calls"
 sh "$WORK/preseed" partition
 cat > "$WORK/expected" <<EOF_EXPECTED
-guard $expect
+guard $expect --need-empty
 recipe
 set partman-auto/disk /dev/sda /dev/nvme0n1 /dev/sdc
 seen partman-auto/disk seen true
@@ -87,9 +107,109 @@ seen partman-auto-raid/recipe seen true
 set grub-installer/bootdev /dev/sda /dev/nvme0n1 /dev/sdc
 seen grub-installer/bootdev seen true
 EOF_EXPECTED
-cmp "$WORK/expected" "$WORK/calls"
+cmp "$WORK/expected" "$WORK/calls" || { diff "$WORK/expected" "$WORK/calls"; exit 1; }
 grep -Fx 'CREATE metadata=1.2' "$WORK/mdadm/mdadm.conf"
 grep -Fx 'd-i partman-partitioning/choose_label select gpt' "$media/preseed-matapad-raid1.cfg"
 grep -F '21475 21475 21475 raid' "$media/preseed-matapad-raid1.cfg"
 grep -F 'method{ keep }' "$media/preseed-matapad-raid1.cfg"
-printf '%s\n' 'PASS: USB credentials, disk guard, three RAID members, boot devices and recipe'
+# 中身のあるディスクは、wipe=yes がなければ断って電源を切る。
+printf 'x' | dd of="$WORK/dev/nvme0n1" bs=1 seek=510 conv=notrunc 2>/dev/null
+: > "$WORK/calls"
+if sh "$WORK/preseed" partition 2>/dev/null; then exit 1; fi
+grep -Fx poweroff "$WORK/calls"
+if grep -q '^recipe' "$WORK/calls"; then exit 1; fi
+# 順番は自由、型番は省略可、CRLF・空行・注釈は読み飛ばす。wipe=yes なら中身があっても通る。
+noted='sda:30:40,nvme0n1:40:50:Other model,sdc:50:60'
+# shellcheck disable=SC2016
+printf '# mataPad\r\nwipe=yes\r\n\r\ndisks=%s\r\nusername=fixture\r\npassword_hash=$6$salt$%086d\r\n' "$noted" 0 > "$WORK/usb/bootkit-matapad.conf"
+: > "$WORK/calls"
+sh "$WORK/preseed"
+[ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$noted" ]
+[ "$(cat "$WORK/run/bootkit-matapad-disks-wipe")" = yes ]
+[ "$(cat "$WORK/run/bootkit-matapad-disks-mode")" = full ]
+: > "$WORK/calls"
+sh "$WORK/preseed" partition
+grep -Fx "guard $noted " "$WORK/calls"
+grep -Fx recipe "$WORK/calls"
+# 同じ名前の重複・知らない名前・値の誤りは断る。
+for bad in 'username=other' 'colour=red' 'wipe=maybe' 'mode=partial'; do
+    # shellcheck disable=SC2016
+    printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n%s\n' 0 "$noted" "$bad" > "$WORK/usb/bootkit-matapad.conf"
+    : > "$WORK/calls"
+    if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+    grep -Fx poweroff "$WORK/calls"
+done
+# OS だけの入れ直し: mataPad の区画を持つディスクで、2 番目の区画の RAID 1 だけを作り直す。
+for name in sda nvme0n1 sdc; do
+    case "$name" in *[0-9]) p=${name}p ;; *) p=$name ;; esac
+    for part in 1:2048 2:41943040 3:9000000; do
+        mkdir -p "$WORK/sys/block/$name/$p${part%%:*}"
+        touch "$WORK/sys/block/$name/$p${part%%:*}/partition"
+        printf '%s\n' "${part#*:}" > "$WORK/sys/block/$name/$p${part%%:*}/size"
+    done
+done
+# 前の OS の RAID(md0)は止め、データの RAID(md1)には触れない。
+mkdir -p "$WORK/sys/block/md0/md" "$WORK/sys/block/md0/slaves/sda2" "$WORK/sys/block/md1/md" "$WORK/sys/block/md1/slaves/sda3"
+# shellcheck disable=SC2016
+printf 'mode=os-only\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$expect" > "$WORK/usb/bootkit-matapad.conf"
+sh "$WORK/preseed"
+[ "$(cat "$WORK/run/bootkit-matapad-disks-mode")" = os-only ]
+: > "$WORK/calls"
+sh "$WORK/preseed" partition
+cat > "$WORK/expected" <<EOF_EXPECTED
+guard $expect --os-layout --smart-warn-only
+mdadm --stop /dev/md0
+mdadm --zero-superblock /dev/sda2
+mdadm --zero-superblock /dev/nvme0n1p2
+mdadm --zero-superblock /dev/sdc2
+mdadm --create /dev/md2 --run --metadata=1.2 --level=1 --raid-devices=3 /dev/sda2 /dev/nvme0n1p2 /dev/sdc2
+set partman/choose_partition finish
+seen partman/choose_partition seen true
+set partman/confirm true
+seen partman/confirm seen true
+set partman/confirm_nooverwrite true
+seen partman/confirm_nooverwrite seen true
+set partman-basicfilesystems/no_swap false
+seen partman-basicfilesystems/no_swap seen true
+set partman-basicmethods/method_only false
+seen partman-basicmethods/method_only seen true
+set partman-md/confirm true
+seen partman-md/confirm seen true
+set partman-md/confirm_nooverwrite true
+seen partman-md/confirm_nooverwrite seen true
+set grub-installer/only_debian true
+seen grub-installer/only_debian seen true
+set grub-installer/bootdev /dev/sda /dev/nvme0n1 /dev/sdc
+seen grub-installer/bootdev seen true
+set finish-install/reboot_in_progress 
+seen finish-install/reboot_in_progress seen true
+EOF_EXPECTED
+cmp "$WORK/expected" "$WORK/calls" || { diff "$WORK/expected" "$WORK/calls"; exit 1; }
+[ "$(cat "$WORK/run/bootkit-matapad-os-only")" = 2 ]
+# installer の initrd では /lib・/bin・/sbin は /usr への symlink。includes にその名前の実体を置くと symlink を
+# 置き換え、installer が起動しなくなる(/lib/debian-installer が消える)。
+for top in lib lib64 bin sbin; do
+    [ ! -e "$installer/$top" ] || { echo "FAIL: includes.installer/$top shadows the /usr symlink" >&2; exit 1; }
+done
+# partman の表示前の差し込みが、作り直した RAID だけを ext4 の / にする。
+# installer のカーネルには squashfs と loop が入っていないので、SMART を読む前に媒体の udeb から入れる。
+grep -Fx "squashfs-modules-$(uname -r)-di loop-modules-$(uname -r)-di" "$WORK/anna" >/dev/null
+
+sed "s|/lib/partman/lib/base.sh|$WORK/base.sh|; s|/var/lib/partman|$WORK/partman|g; s|/run/|$WORK/run/|g" \
+    "$installer/usr/lib/partman/display.d/05bootkit-os-only" > hook
+cat > "$WORK/base.sh" <<'STUB'
+update_partition() { printf 'update %s %s\n' "$1" "$2" >> "$WORK/calls"; }
+STUB
+mkdir -p "partman/devices/=dev=md2/0-21474836480" "partman/devices/=dev=md1/0-9000"
+: > "$WORK/calls"
+(sh hook)
+grep -Fx "update $WORK/partman/devices/=dev=md2 0-21474836480" "$WORK/calls"
+for f in filesystem:ext4 mountpoint:/ method:format; do
+    [ "$(cat "partman/devices/=dev=md2/0-21474836480/${f%%:*}")" = "${f#*:}" ]
+done
+[ -e partman/initial_auto ]
+[ -z "$(ls "partman/devices/=dev=md1/0-9000")" ]
+: > "$WORK/calls"
+(sh hook)
+[ ! -s "$WORK/calls" ]
+printf '%s\n' 'PASS: USB credentials, disk guard, empty/wipe/os-only modes, three RAID members, boot devices and recipe'

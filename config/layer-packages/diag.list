@@ -108,12 +108,24 @@ mtr-tiny
 iotop
 sysstat
 ipmitool
+# openipmi: BMC の IPMI ドライバを読み込む。BMC のある機械だけで起動する(auto/flavor の drop-in)。
+openipmi
 openvpn
 wireguard-tools
 minicom
 picocom
 sleuthkit
 ewf-tools
+
+# 推奨パッケージを入れないので、道具が使う物を明示する
+# polkitd: user のまま nmcli で無線 LAN をつなぐ。thin-provisioning-tools: LVM の thin を有効にする。
+# python3-pyfuse3: borg mount。usb.ids: lshw の USB 機器名。mtools: FAT の読み書き。unzip: zip の展開。
+polkitd
+thin-provisioning-tools
+python3-pyfuse3
+usb.ids
+mtools
+unzip
 
 # 起動ローダー修復(アーキテクチャ別)
 #if ARCHITECTURES amd64

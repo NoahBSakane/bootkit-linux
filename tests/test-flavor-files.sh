@@ -59,7 +59,7 @@ check_icewm() {
     if grep -q 'fcitx5' config/includes.chroot/etc/skel/.xinitrc; then
         fail 'X の開始時に Fcitx5 を起動している'
     fi
-    contains lb.log 'boot=live components quiet locales=en_US.UTF-8 keyboard-layouts=jp timezone=Asia/Tokyo'
+    contains lb.log 'boot=live components quiet locales=en_GB.UTF-8 keyboard-layouts=jp timezone=Asia/Tokyo'
 }
 check_clean() {
     run_config "$1"
@@ -72,7 +72,8 @@ check_clean() {
     case "$1" in
         cli) [ ! -e config/package-lists/lxqt.list.chroot ] || fail 'cli に LXQt が残った' ;;
         lxqt)
-            printf '%s\n' live-task-lxqt calamares calamares-settings-debian gparted > expected-lxqt
+            printf '%s\n' live-task-lxqt calamares calamares-settings-debian gparted \
+                xdg-user-dirs shim-signed "grub-efi-$(dpkg --print-architecture)-signed" mokutil > expected-lxqt
             cmp expected-lxqt config/package-lists/lxqt.list.chroot
             ;;
     esac

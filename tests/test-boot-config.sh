@@ -39,6 +39,10 @@ check_templates() {
     grub=config/bootloaders/grub-pc
     contains config/bootloaders/isolinux/isolinux.cfg 'include menu.cfg'
     contains config/bootloaders/syslinux/syslinux.cfg 'include menu.cfg'
+    # 触られなければ 10 秒で既定の項目から起動する(syslinux は 0.1 秒単位)。
+    contains config/bootloaders/isolinux/isolinux.cfg 'timeout 100'
+    contains config/bootloaders/syslinux/syslinux.cfg 'timeout 100'
+    contains config/bootloaders/grub-pc/config.cfg 'set timeout=10'
     contains "$sys/menu.cfg" 'include live.cfg'
     contains "$sys/menu.cfg" 'include stdmenu.cfg'
     contains "$sys/menu.cfg" '@OPTIONAL_INSTALLER_INCLUDE@'
@@ -86,6 +90,8 @@ PYTHON
         done
         contains "$diag"/etc/systemd/system/bootkit-survey.service 'ConditionKernelCommandLine=bootkit.survey'
         contains "$diag"/etc/systemd/system/bootkit-survey.service 'TTYPath=/dev/tty1'
+        # 通常の起動で udev-settle(約 14 秒)を引き込まない。待つのは survey のときだけ。
+        if grep -q 'udev-settle' "$diag"/etc/systemd/system/bootkit-survey.service; then fail 'survey service が udev-settle を引き込む'; fi
         contains "$diag"/etc/systemd/system/getty@tty1.service.d/survey.conf 'ConditionKernelCommandLine=!bootkit.survey'
         [ -L "$diag"/etc/systemd/system/multi-user.target.wants/bootkit-survey.service ] || fail 'service 未有効'
         sh -n "$diag"/usr/local/bin/bootkit-survey-session
@@ -100,7 +106,9 @@ PYTHON
         printf '#!/bin/sh\nprintf "survey %%s\\n" "$*" >> "$SESSION_LOG"\n' > "$WORK/bin/survey"
         # shellcheck disable=SC2016
         printf '#!/bin/sh\nprintf "shell %%s\\n" "$*" >> "$SESSION_LOG"\n' > "$WORK/bin/survey-test-shell"
-        chmod +x "$WORK/bin/survey" "$WORK/bin/survey-test-shell"
+        # shellcheck disable=SC2016
+        printf '#!/bin/sh\nprintf "udevadm %%s\\n" "$*" >> "$SESSION_LOG"\n' > "$WORK/bin/udevadm"
+        chmod +x "$WORK/bin/survey" "$WORK/bin/survey-test-shell" "$WORK/bin/udevadm"
         SESSION_LOG=$WORK/session.log; export SESSION_LOG
         for line in 'boot=live' 'bootkit.survey=invalid' 'xbootkit.survey=g560'; do
             : > "$SESSION_LOG"
@@ -114,10 +122,13 @@ PYTHON
             BOOTKIT_CMDLINE=$WORK/session-cmdline sh session-test.sh
             contains "$SESSION_LOG" "survey --profile $id"
             contains "$SESSION_LOG" 'shell -i'
+            [ "$(head -n 1 "$SESSION_LOG")" = 'udevadm settle --timeout=60' ] || fail 'survey の前に機器の認識を待たない'
         done
+        : > "$SESSION_LOG"
         printf '%s\n' 'bootkit.safe=10 bootkit.survey=g560' > "$WORK/session-cmdline"
         if BOOTKIT_CMDLINE=$WORK/session-cmdline sh session-test.sh > "$WORK/session-unsafe" 2>&1; then fail 'safeなしの自動検査を許可'; fi
         contains "$WORK/session-unsafe" 'ERROR: safe mode required; automatic survey stopped'
+        if grep -q udevadm "$SESSION_LOG"; then fail 'survey をしないのに機器の認識を待った'; fi
         python3 "$HERE/tests/survey-ascii.py" "$WORK/session-unsafe"
     fi
     [ "$(grep -c "${tab}initrd @INITRD_LIVE@" "$grub/grub.cfg")" = "$expected_initrd" ] || fail '追加項目の initrd がない'

@@ -130,7 +130,9 @@ build_layer() {
         sh auto/flavor "$layer" "$dir" "$arch"
         list=$dir/config/package-lists/$layer.list.chroot
         case "$name" in
-            10-diag) list=$dir/diag.packages; options+=(modemmanager-) ;;
+            # diag は道具だけを入れる。推奨パッケージ(openipmi・pcscd・shim など)は入れず、
+            # 要る物は diag.list に書く。
+            10-diag) list=$dir/diag.packages; options=(--no-install-recommends modemmanager-) ;;
             10-icewm-matapad) options+=(modemmanager-) ;;
         esac
     fi
@@ -149,15 +151,43 @@ build_layer() {
         diag)
             chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive /bin/sh \
                 < "$dir/config/hooks/live/0400-forky-clonezilla.hook.chroot"
+            # 導入時に有効になる、使う設定の無いサービスを止める。rpcbind は外から接続を受ける。
+            # NFS のマウントや openvpn は、手で使うときに起動する。Live と導入先の両方に効く。
+            chroot "$merged" systemctl disable openvpn.service rpcbind.service rpcbind.socket nfs-client.target
             ;;
         icewm)
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0200-icewm-keys.hook.chroot"
             ;;
         lxqt)
             chroot "$merged" /bin/sh < "$dir/config/hooks/live/0250-calamares-live-parts.hook.chroot"
+            # 導入アイコンを作る add-calamares-desktop-icon は xdg-user-dir が無いと黙って失敗する。
+            chroot "$merged" test -x /usr/bin/xdg-user-dir ||
+                { echo 'LXQt layer lacks xdg-user-dir; the install icon would not appear' >&2; return 1; }
+            # 印刷(cups)と、LAN の機器を探す avahi は推奨経由で入り、外から接続を受ける。
+            # Live と Calamares の導入先では使わないので外す。
+            # purge の postrm は空のディレクトリを rmdir する(apparmor の disable など)。
+            # 下の層のディレクトリを消すと whiteout になるので、空のディレクトリに一時の印を置く。
+            chroot "$merged" find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'
+            chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
+                apt-get purge -y cups-daemon cups-browsed avahi-daemon
+            chroot "$merged" find /etc -xdev -name .bootkit-keep -type f -delete
             ;;
     esac
+    # この層で入り、もう何にも要られないパッケージを消す。残すと導入先の apt autoremove が消す
+    # (forky の drbl は trixie の版と違って wakeonlan に依存しない)。下の層のパッケージは消さない。
+    mapfile -t orphans < <(
+        chroot "$merged" /usr/bin/env "${apt_env[@]}" apt-get -s autoremove --purge |
+            awk '$1 == "Purg" { sub(/:.*/, "", $2); print $2 }' | LC_ALL=C sort -u |
+            LC_ALL=C comm -23 - <(cut -f1 "$dir/before.packages" | sed 's/:.*//' | LC_ALL=C sort -u))
+    if [ "${#orphans[@]}" -gt 0 ]; then
+        printf 'Purging packages no longer needed in %s: %s\n' "$name" "${orphans[*]}" >&2
+        chroot "$merged" find /etc -xdev -type d -empty -exec touch '{}/.bootkit-keep' ';'
+        chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
+            apt-get purge -y "${orphans[@]}"
+        chroot "$merged" find /etc -xdev -name .bootkit-keep -type f -delete
+    fi
     chroot "$merged" /bin/sh < config/hooks/live/0300-ssh-off.hook.chroot
+    chroot "$merged" /bin/sh < config/hooks/live/9990-update-done.hook.chroot
     # status is the full package database for this exact stack. The rest of
     # /var/lib/dpkg and the APT state are carried along as filesystem changes.
     inventory "$merged" > "$images/$name.packages"

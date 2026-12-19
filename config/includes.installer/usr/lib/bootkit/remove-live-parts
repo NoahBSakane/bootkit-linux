@@ -16,6 +16,15 @@ for path in \
     etc/systemd/system/getty@tty1.service.d/survey.conf \
     etc/calamares/modules/unpackfs.conf \
     etc/calamares/modules/shellprocess-bootkit-live-parts.conf \
+    etc/calamares/modules/locale.conf \
+    usr/local/bin/bootkit-install-icon \
+    usr/lib/live/config/0055-bootkit-locale \
+    usr/lib/bootkit/remove-bios-efi-boot \
+    usr/lib/bootkit/set-locale \
+    usr/lib/bootkit/usb-ssh \
+    etc/systemd/system/bootkit-usb-ssh.service \
+    etc/systemd/system/multi-user.target.wants/bootkit-usb-ssh.service \
+    etc/ssh/sshd_config.d/bootkit-usb-ssh.conf \
     usr/lib/bootkit/remove-live-parts
 do
     rm -f "$root/$path" || status=1
@@ -52,7 +61,10 @@ do
     rm -f "$root/etc/systemd/system/$path" || status=1
 done
 # 空になったディレクトリだけを消す。
-for dir in etc/systemd/system/getty@tty1.service.d etc/calamares/modules etc/calamares usr/lib/bootkit; do
+# Calamares の導入先では live-boot と live-config を消した後に、bootkit の部品を消した usr/lib/live の空の
+# ディレクトリが残る。
+for dir in etc/systemd/system/getty@tty1.service.d etc/calamares/modules etc/calamares usr/lib/bootkit \
+    usr/lib/live/boot usr/lib/live/config usr/lib/live; do
     rmdir "$root/$dir" 2>/dev/null || :
 done
 exit "$status"

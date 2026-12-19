@@ -18,12 +18,22 @@ etc/systemd/system/bootkit-survey.service
 etc/systemd/system/getty@tty1.service.d/survey.conf
 etc/calamares/modules/unpackfs.conf
 etc/calamares/modules/shellprocess-bootkit-live-parts.conf
+etc/calamares/modules/locale.conf
+usr/local/bin/bootkit-install-icon
+usr/lib/live/config/0055-bootkit-locale
+usr/lib/bootkit/remove-bios-efi-boot
+usr/lib/bootkit/set-locale
+usr/lib/bootkit/usb-ssh
+etc/systemd/system/bootkit-usb-ssh.service
+etc/ssh/sshd_config.d/bootkit-usb-ssh.conf
 usr/lib/bootkit/remove-live-parts'
 kept='usr/lib/live/boot/9990-main.sh
 usr/local/bin/survey
 usr/local/bin/hw-survey
 etc/systemd/system/other.service
-etc/initramfs-tools/scripts/init-top/other'
+etc/systemd/system/openipmi.service.d/bmc.conf
+etc/initramfs-tools/scripts/init-top/other
+etc/ssh/sshd_config.d/other.conf'
 diag_links='multi-user.target.wants/openvpn.service
 multi-user.target.wants/rpcbind.service
 sockets.target.wants/rpcbind.socket
@@ -39,6 +49,7 @@ make_root() {
     mkdir -p "$root/etc/systemd/system/multi-user.target.wants"
     ln -s ../bootkit-survey.service "$root/etc/systemd/system/multi-user.target.wants/bootkit-survey.service"
     ln -s ../other.service "$root/etc/systemd/system/multi-user.target.wants/other.service"
+    ln -s ../bootkit-usb-ssh.service "$root/etc/systemd/system/multi-user.target.wants/bootkit-usb-ssh.service"
     mkdir -p "$root/etc/systemd/system/sockets.target.wants" "$root/etc/systemd/system/remote-fs.target.wants"
     printf '%s\n' "$diag_links" | while IFS= read -r path; do
         ln -s "/usr/lib/systemd/system/${path##*/}" "$root/etc/systemd/system/$path"
@@ -55,6 +66,7 @@ check_removed() {
         [ ! -e "$root/$path" ] || fail "$path が残った"
     done
     [ ! -L "$root/etc/systemd/system/multi-user.target.wants/bootkit-survey.service" ] || fail 'survey の有効化リンクが残った'
+    [ ! -L "$root/etc/systemd/system/multi-user.target.wants/bootkit-usb-ssh.service" ] || fail 'USB の鍵の SSH の有効化リンクが残った'
     [ ! -e "$root/etc/initramfs-tools/scripts/init-top/udev" ] || fail 'bootkit-safe を前提にした udev の上書きが残った'
     [ ! -e "$root/etc/modprobe.d/local.conf" ] || fail 'options bootkit だけの modprobe 設定が残った'
     [ ! -e "$root/etc/modprobe.d/local.conf.bootkit" ] || fail '作業用の modprobe 設定が残った'
@@ -77,6 +89,13 @@ sh "$remove" "$WORK/root" || fail '終了状態が 0 でない'
 check_removed "$WORK/root"
 # 2 回目(消す物がない)も成功する。
 sh "$remove" "$WORK/root" || fail '消す物がないときに失敗した'
+
+# Calamares の導入先では live-boot が先に消え、usr/lib/live には bootkit の部品だけが残っている。
+# それを消した後の空のディレクトリも残さない。
+make_root "$WORK/root"
+rm "$WORK/root/usr/lib/live/boot/9990-main.sh"
+sh "$remove" "$WORK/root" || fail 'live-boot の無い導入先で失敗した'
+[ ! -e "$WORK/root/usr/lib/live" ] || fail '空の usr/lib/live が残った'
 
 # bootkit-safe を含まない udev の上書きと、ほかの物が入ったディレクトリは残す。
 make_root "$WORK/root"

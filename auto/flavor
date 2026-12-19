@@ -11,7 +11,11 @@ rm -f config/package-lists/lxqt.list.chroot config/package-lists/icewm.list.chro
 rm -rf config/includes.chroot/etc/skel
 rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf \
     config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf \
+    config/includes.chroot/etc/calamares/modules/locale.conf \
+    config/includes.chroot/usr/local/bin/bootkit-install-icon \
+    config/includes.chroot/etc/systemd/system/openipmi.service.d/bmc.conf \
     config/includes.chroot/usr/lib/bootkit/remove-live-parts \
+    config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot \
     config/hooks/live/0250-calamares-live-parts.hook.chroot
 case "$FLAVOR" in
 	cli) ;;
@@ -44,6 +48,13 @@ case "$FLAVOR" in
             cat "$source_dir/auto/forky-hook.sh"
         } > config/hooks/live/0400-forky-clonezilla.hook.chroot
         chmod +x config/hooks/live/0400-forky-clonezilla.hook.chroot
+        # openipmi は BMC の無い機械では起動に失敗し、systemd が degraded になる。
+        # SMBIOS の IPMI 情報(型 38)か ACPI の IPMI 機器があるときだけ起動する。
+        mkdir -p "$includes/etc/systemd/system/openipmi.service.d"
+        printf '%s\n' '[Unit]' \
+            'ConditionPathExists=|/sys/firmware/dmi/entries/38-0' \
+            'ConditionPathExistsGlob=|/sys/bus/acpi/devices/IPI0001:*' \
+            > "$includes/etc/systemd/system/openipmi.service.d/bmc.conf"
         if [ "$arch" = amd64 ]; then
             units=$includes/etc/systemd/system
             mkdir -p "$units/multi-user.target.wants" "$units/getty@tty1.service.d"
@@ -57,6 +68,11 @@ case "$FLAVOR" in
 	lxqt)
 		mkdir -p config/package-lists
 		printf '%s\n' live-task-lxqt calamares calamares-settings-debian gparted > config/package-lists/lxqt.list.chroot
+        # diag は推奨パッケージを入れないので、LXQt が下の層の推奨に頼っていた物をここで入れる。
+        # xdg-user-dirs: add-calamares-desktop-icon がデスクトップの場所を引く(無いと導入アイコンが出ない)。
+        # shim と署名済み GRUB: Calamares が UEFI の導入先へ入れる(無いとセキュアブートで起動しない)。
+        lxqt_arch=${3:-$(dpkg --print-architecture)}
+        printf '%s\n' xdg-user-dirs shim-signed "grub-efi-$lxqt_arch-signed" mokutil >> config/package-lists/lxqt.list.chroot
         # Replace calamares-settings-debian's /etc module config after installation.
         # Only the LXQt layer contains Calamares and this three-image config.
         mkdir -p config/includes.chroot/etc/calamares/modules
@@ -89,17 +105,46 @@ unpack:
           - "/var/lib/apt/lists"
           - "/var/log"
 EOF
+        # 時刻帯は網の位置情報から決める。位置が分からないときは Asia/Yakutsk(0250 の hook が一覧と照らす)。
+        cat > config/includes.chroot/etc/calamares/modules/locale.conf <<'EOF'
+---
+region: "Asia"
+zone: "Yakutsk"
+geoip:
+    style: "json"
+    url: "https://geoip.kde.org/v1/calamares"
+    selector: ""
+EOF
+        # Debian の「Install Debian」アイコンを作った後、pcmanfm-qt が開く前に
+        # 確認しないよう信頼済みにする。0250 の hook が自動起動をこれに差し替える。
+        cat > config/includes.chroot/usr/local/bin/bootkit-install-icon <<'EOF'
+#!/bin/sh
+add-calamares-desktop-icon
+icon=$(xdg-user-dir DESKTOP)/calamares-install-debian.desktop
+if [ -f "$icon" ]; then
+    gio set -t string "$icon" metadata::trust true
+fi
+EOF
+        chmod +x config/includes.chroot/usr/local/bin/bootkit-install-icon
         # 導入先に Live 用の部品と Calamares 本体を残さない。Debian Installer 側は
         # finish-install.d/13bootkit-live-parts が同じスクリプトを使う。
         mkdir -p config/includes.chroot/usr/lib/bootkit
         cp "$source_dir/config/includes.installer/usr/lib/bootkit/remove-live-parts" \
             config/includes.chroot/usr/lib/bootkit/remove-live-parts
         chmod +x config/includes.chroot/usr/lib/bootkit/remove-live-parts
+        # BIOS の導入先から UEFI 用の GRUB と shim を外し、書式を揃える。Debian Installer 側は
+        # grub-installer と finish-install.d/14bootkit-locale が同じことをする。
+        # set-locale は基本層にある(auto/config)。
+        cp "$source_dir/config/includes.installer/usr/lib/bootkit/remove-bios-efi-boot" \
+            config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot
+        chmod +x config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot
         cat > config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf <<'EOF'
 ---
 dontChroot: true
 timeout: 60
 script:
+    - command: "/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"
+    - command: "/usr/lib/bootkit/set-locale ${ROOT}"
     - command: "/usr/lib/bootkit/remove-live-parts ${ROOT}"
 EOF
         cat > config/hooks/live/0250-calamares-live-parts.hook.chroot <<'EOF'
@@ -110,10 +155,40 @@ EOF
 set -eu
 settings=/etc/calamares/settings.conf
 packages=/etc/calamares/modules/packages.conf
+icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
+launcher=/usr/bin/calamares-install-debian
 [ "$(grep -c '^sequence:$' "$settings")" = 1 ]
 [ "$(grep -c '^  - initramfscfg$' "$settings")" = 1 ]
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
+[ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
+[ "$(grep -c '^pkexec calamares$' "$launcher")" = 1 ]
+# 位置が分からないときの時刻帯を、Asia/Yakutsk、UTC、Asia/Tokyo の順に、Calamares の一覧(zone.tab)に
+# あるものから選ぶ。zone.tab に UTC は無いので、Asia/Yakutsk が無ければ Asia/Tokyo になる。
+locale=/etc/calamares/modules/locale.conf
+fallback=
+for zone in Asia/Yakutsk Etc/UTC Asia/Tokyo; do
+    if awk -v zone="$zone" '$1 !~ /^#/ && $3 == zone { found = 1 } END { exit !found }' /usr/share/zoneinfo/zone.tab; then
+        fallback=$zone
+        break
+    fi
+done
+[ -n "$fallback" ]
+[ "$(grep -c '^region: "Asia"$' "$locale")" = 1 ]
+[ "$(grep -c '^zone: "Yakutsk"$' "$locale")" = 1 ]
+sed -e "s|^region: \"Asia\"\$|region: \"${fallback%%/*}\"|" -e "s|^zone: \"Yakutsk\"\$|zone: \"${fallback#*/}\"|" \
+    "$locale" > "$locale.bootkit"
+cat "$locale.bootkit" > "$locale"
+rm "$locale.bootkit"
+# Calamares は表示言語からキーボード配列の初期値を決める。Live の LANG(en_GB)のままだと English (UK) になるので、
+# 表示言語だけを米国英語にして、配列の初期値を English (US) にする。LANG は pkexec が
+# /etc/default/locale の値に戻すが、LANGUAGE はそのまま渡る。導入先の言語設定は set-locale が書く。
+sed 's/^pkexec calamares$/LANGUAGE=en_US pkexec calamares/' "$launcher" > "$launcher.bootkit"
+cat "$launcher.bootkit" > "$launcher"
+rm "$launcher.bootkit"
+sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
+cat "$icon.bootkit" > "$icon"
+rm "$icon.bootkit"
 awk '
     $0 == "sequence:" {
         print "instances:"

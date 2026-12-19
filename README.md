@@ -14,9 +14,9 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 - 無線 LAN: `wpasupplicant`・`iw`・NetworkManager・`rfkill`・`wireless-tools`。
 - 補助ツール: `nwipe` による消去、QEMU / WIM のイメージ操作、`mc`・`htop`・`ncdu`・`pv`、ネットワーク・センサー・媒体の調査、`stress-ng`、`gpart`・`foremost`・`safecopy`・Sleuth Kit・EWF による救出。`screen`、従来のネットワーク管理・経路調査、OpenVPN / WireGuard、シリアル端末、`iotop`・`sysstat`・`ipmitool` も同梱する。
 - GUI の区画編集: LXQt / IceWM には `gparted` を同梱する。CLI には含めない。
-- Debian Installer(`--debian-installer live`)。`config/includes.installer/preseed.cfg` は、ロケール・キーボード・時刻・ミラーだけを決め、**ディスクには触れない**(何も自動で消さない)。
+- Debian Installer(`--debian-installer live`)。`config/includes.installer/preseed.cfg` は、ロケール・キーボード・時刻・取得元の扱いだけを決め、**ディスクには触れない**(何も自動で消さない)。
 - ディスクを無人で構成する例(md RAID1 の 3 台ミラー + BIOS boot + データ用の区画)は `examples/` にある。**対象のディスクを、すべて消す**ので、内容を読み、実際の構成に合わせて、明示的に使うこと。
-- 安全装置 `disk-guard.sh`(ISO の `/cdrom/disk-guard.sh`)は、消す前に、対象のディスクが想定どおり(USB でない・取り外し可能でない・容量が範囲内・型番が合う)かを確かめ、1 つでも違えば、何も消さずに終わる。試験は `tests/test-disk-guard.sh`(条件を外した版で失敗することも確認済み)。
+- 安全装置 `disk-guard.sh`(ISO の `/cdrom/disk-guard.sh`)は、消す前に、対象のディスクが想定どおり(USB でない・取り外し可能でない・容量が範囲内)かを確かめ、1 つでも違えば、何も消さずに終わる。型番は表示するだけで照合しない。指定があれば、空であること・mataPad の区画の形・SMART の明確な異常がないことも確かめる。試験は `tests/test-disk-guard.sh`(条件を外した版で失敗することも確認済み)。
 
 ## mataPad (RAID 1) の導入
 
@@ -83,11 +83,26 @@ IceWM では、携帯回線モデムを管理する ModemManager を削除する
 
 日本語入力の Fcitx5 / Mozc は同梱するが、自動では起動しない。IceWM 上で `Ctrl+Alt+J`、または端末から `ime-on` で起動し、そのあとに起動するアプリで日本語入力を使う。入力用の環境変数は X セッションの開始時に設定する。IceWM の既定のキー割り当て(`Alt+Tab` など)も使える。
 
+## 時刻
+
+時刻は systemd-timesyncd が網から合わせる(Live と導入先)。Live の時刻帯は既定で `Asia/Tokyo`。起動メニューでカーネルの起動オプションの `timezone=Asia/Tokyo` を `timezone=Etc/UTC` に変更すると、UTC で起動する。LXQt の Calamares は、網の位置情報(`geoip.kde.org`)から時刻帯の初期値を決め、選んだ時刻帯を Live にも反映する。位置が分からないときの初期値は `Asia/Yakutsk`。
+
+## 書式
+
+Live と導入先(d-i・Calamares)の書式は次のとおり。英語の表示は英国式(`en_GB.UTF-8`)。英語以外の言語を Calamares で選んだときは、言語はそのまま、下の項目だけを揃える。下にない書式(通貨・住所・電話番号など)は言語に従う(Calamares が時刻帯の地域から決める書式は使わない)。キーボード配列はこの設定と別に決まる。Calamares の配列の初期値は English (US)(表示言語の初期値を米国英語にして、配列をそれに合わせる)。
+
+- 日付と時刻: ISO 式(`2026-12-17`、年は 4 桁)、24 時間表示(`LC_TIME=en_DK.UTF-8`)。
+- 数値: 桁区切りなし、小数点は `.`(`LC_NUMERIC=C.UTF-8`)。
+- 用紙と単位: A4 と SI 単位(`en_GB.UTF-8`)。
+- 並べ替え: 文字コード順(`LC_COLLATE=C.UTF-8`)。
+
 ## SSH
 
 Live の全フレーバーで、SSH サーバーは既定では起動しない。必要なときは Live の端末で `ssh-on` を実行する。案内に従って Live ユーザー `user` のパスワードを変更すると、SSH サーバーを起動し、接続先のアドレスを表示する。root で実行した場合も `user` のパスワードを変更する。パスワードの変更に失敗した場合は起動しない。
 
 既定のパスワード `live` は公開情報であり、そのまま LAN からのログインに使わない。
+
+USB 接続の FAT か exFAT の区画の直下に `bootkit-authorized_keys`(OpenSSH の `authorized_keys` と同じ 1 行 1 鍵の公開鍵)を置いて起動すると、その鍵で `user` に SSH で入れるようにし、SSH サーバーを自動で起動する。このときはパスワードでのログインと root のログインを受け付けない。行頭の `command=` などの指定・壊れた鍵・`ssh-dss` が 1 行でもあれば、何も変えない。区画は読み取り専用で開く。結果と鍵の指紋は `journalctl -u bootkit-usb-ssh` で見られる。Ventoy の USB では、Ventoy の区画が Live の起動中は使用中になり開けないことがある。その場合は `ventoy/ventoy.json` の `control` に `{ "VTOY_LINUX_REMOUNT": "1" }` を足すか、鍵を別の USB メモリに置く。この仕組みは Live だけのもので、導入先には残さない。
 
 ## 起動画面の画像
 
@@ -97,7 +112,7 @@ Live の全フレーバーで、SSH サーバーは既定では起動しない�
 
 トップは次の6項目。amd64 は Legacy BIOS と UEFI、arm64 は UEFI に対応する。項目名は ASCII 英語で表示する。
 
-1. `Live (icewm)`: 先頭・既定の Live 起動。
+1. `Live (icewm)`: 先頭・既定の Live 起動。10 秒間キーを押さなければ、この項目で起動する(BIOS・UEFI とも)。キーを押すと待ち続ける。
 2. `Other flavors`: `Live (cli)`・`Live (lxqt)`。
 3. `Safe / Survey`: IceWM の safe mode・fail-safe・copy to RAM。amd64 には Hardware survey の generic・Lenovo G560・ThinkPad Edge 14 (0578) も表示し、すべて `bootkit.safe=1` を付ける。
 4. `Start installer`: `Start installer (icewm)`・`Start installer (lxqt)`・`Start installer (cli)`。各項目が `bootkit.flavor=` で導入対象を指定する。

@@ -1,0 +1,47 @@
+#!/bin/sh
+# この ISO の Debian Installer には apt-mirror-setup が無いので、apt-setup は取得元を ISO(cdrom)だけにする。
+# 導入後に更新を受けられるよう、Debian の取得元・更新・セキュリティ更新を書き、ISO の行はコメントにして残す。
+# 10apt-cdrom-setup(条件により ISO の行をコメントにし、網の行があれば apt-get update する)より後に動き、
+# 導入中は網を使わない(取得元の確認や更新の導入は、導入後に apt で行う)。網の行が既にあれば何もしない。
+# 導入は止めない。
+set -u
+target=${BOOTKIT_TARGET:-/target}
+list=$target/etc/apt/sources.list
+default_components='main contrib non-free-firmware'
+warn() { echo "bootkit: WARNING: $*" >&2; exit 0; }
+if [ -f "$list" ] && grep -Eq '^[[:space:]]*deb[[:space:]]+(\[[^]]*\][[:space:]]+)?(https?|ftp)://' "$list"; then
+    exit 0
+fi
+[ -r "$target/etc/os-release" ] || warn 'no os-release on the target; apt sources left as they are'
+# shellcheck source=/dev/null
+codename=$(. "$target/etc/os-release" && printf '%s' "${VERSION_CODENAME:-}")
+case "$codename" in
+    ''|*[!a-z]*) warn 'unknown release codename; apt sources left as they are' ;;
+esac
+# ISO の行の区分(main contrib など)をそのまま使う。読めなければ ISO を作ったときの区分にする。
+components=
+if [ -f "$list" ]; then
+    components=$(sed -n 's/^[#[:space:]]*deb[[:space:]]\{1,\}cdrom:\[[^]]*\]\/*[[:space:]]\{1,\}[^[:space:]]\{1,\}[[:space:]]\{1,\}//p' "$list" | head -n 1)
+fi
+case "$components" in
+    ''|*[!a-z0-9\ -]*) components=$default_components ;;
+esac
+new=$list.bootkit
+{
+    if [ -f "$list" ]; then
+        sed 's/^\([[:space:]]*deb[[:space:]]\{1,\}cdrom:\)/# \1/' "$list"
+    fi
+    printf '\n%s\n' '# bootkit: Debian network sources (written at install time)'
+    printf 'deb http://deb.debian.org/debian/ %s %s\n' "$codename" "$components"
+    printf 'deb http://deb.debian.org/debian/ %s-updates %s\n' "$codename" "$components"
+    printf 'deb http://security.debian.org/debian-security %s-security %s\n' "$codename" "$components"
+} > "$new" || { rm -f "$new"; warn 'could not write apt sources'; }
+if [ -f "$list" ]; then
+    cat "$new" > "$list" || { rm -f "$new"; warn 'could not write apt sources'; }
+    rm -f "$new"
+else
+    mv "$new" "$list" || warn 'could not write apt sources'
+    chmod 0644 "$list"
+fi
+echo "bootkit: apt sources set to deb.debian.org and security.debian.org ($codename: $components)" >&2
+exit 0

@@ -26,6 +26,19 @@ case $lang in
 esac
 
 [ -f "$gen" ] || : > "$gen"
+# 使わない言語を生成しない。Calamares は選んだ表示言語(en_US)と時刻帯の地域の書式(ru_RU など)を
+# 生成対象に足すので、ここで使う物以外の行を注記にする。外した物があれば、作り直して生成済みの分も消す。
+regen=--keep-existing
+if awk -v lang="$lang" '
+    /^[^#[:space:]]/ && $1 != "en_GB.UTF-8" && $1 != "en_DK.UTF-8" && $1 != lang { found = 1 }
+    END { exit !found }' "$gen"; then
+    awk -v lang="$lang" '
+        /^[^#[:space:]]/ && $1 != "en_GB.UTF-8" && $1 != "en_DK.UTF-8" && $1 != lang { print "# " $0; next }
+        { print }' "$gen" > "$gen.bootkit"
+    cat "$gen.bootkit" > "$gen"
+    rm "$gen.bootkit"
+    regen=
+fi
 for locale in en_GB.UTF-8 en_DK.UTF-8 "$lang"; do
     case $locale in C.* | *[!A-Za-z0-9_.@-]*) continue ;; esac
     line="$locale ${locale##*.}"
@@ -54,4 +67,4 @@ mkdir -p "$root/etc/default"
 rm -f "$legacy"
 ln -s ../locale.conf "$legacy"
 
-chroot "$root" /usr/sbin/locale-gen --keep-existing
+chroot "$root" /usr/sbin/locale-gen ${regen:+"$regen"}

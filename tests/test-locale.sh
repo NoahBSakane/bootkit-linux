@@ -106,6 +106,29 @@ expect LANG en_GB.UTF-8
 expect_formats
 if grep -q 'ru_RU' "$root/etc/locale.conf"; then fail '時刻帯の地域の書式(ru_RU)が残る'; fi
 
+# Calamares は表示言語(en_US)と地域の書式(ru_RU)を生成対象に足す。使わない物は注記にし、作り直して消す。
+make_root
+printf '%s\n' 'en_GB.UTF-8 UTF-8' 'en_US.UTF-8 UTF-8' 'ru_RU.UTF-8 UTF-8' '# ja_JP.UTF-8 UTF-8' 'en_DK.UTF-8 UTF-8' > "$root/etc/locale.gen"
+printf '%s\n' 'LANG=en_US.UTF-8' 'LC_MONETARY=ru_RU.UTF-8' > "$root/etc/locale.conf"
+run
+expect LANG en_GB.UTF-8
+if grep -q '^en_US\|^ru_RU' "$root/etc/locale.gen"; then fail '使わない言語を生成対象に残す'; fi
+grep -qx '# en_US.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'en_US を注記にしない'
+grep -qx 'en_GB.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'en_GB を外した'
+grep -qx 'en_DK.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'en_DK を外した'
+grep -qx "$root /usr/sbin/locale-gen" "$CHROOT_LOG" || fail '外した言語を消すように作り直さない'
+# 二度目は外す物がないので、生成済みの分を残したまま流す。
+rm -f "$CHROOT_LOG"
+run
+grep -qx "$root /usr/sbin/locale-gen --keep-existing" "$CHROOT_LOG" || fail '二度目に作り直す'
+# 英語以外を選んだときは、その言語を残す。
+make_root
+printf '%s\n' 'ja_JP.UTF-8 UTF-8' 'ru_RU.UTF-8 UTF-8' > "$root/etc/locale.gen"
+printf '%s\n' 'LANG=ja_JP.UTF-8' > "$root/etc/locale.conf"
+run
+grep -qx 'ja_JP.UTF-8 UTF-8' "$root/etc/locale.gen" || fail '選んだ言語を外した'
+grep -qx '# ru_RU.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'ru_RU を注記にしない'
+
 # 並べ替えは、前の指定によらず文字コード順にする。
 make_root
 printf '%s\n' 'LANG=en_IE.UTF-8' 'LC_COLLATE=de_DE.UTF-8' > "$root/etc/default/locale"

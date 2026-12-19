@@ -1,0 +1,17 @@
+#!/bin/sh
+# 導入先の /etc/mdadm/mdadm.conf に、導入中に組んでいる RAID の ARRAY 行を書く。
+# 使い方: mdadm-arrays ROOT。古い ARRAY 行は消して書き直す(OS だけ入れ直すと RAID の UUID が変わる)。
+# ARRAY 行がなくても起動時に組まれるが、行があれば名前と UUID が固定され、initramfs もそれに従う。
+# initramfs は、この後に live-installer が Live のパッケージを消すときに作り直す。
+set -u
+root=${1:?usage: mdadm-arrays ROOT}
+conf=$root/etc/mdadm/mdadm.conf
+[ -f "$conf" ] || { echo "mdadm-arrays: no $conf" >&2; exit 1; }
+scan=$(mdadm --detail --scan) || { echo 'mdadm-arrays: mdadm --detail --scan failed' >&2; exit 1; }
+[ -n "$scan" ] || { echo 'mdadm-arrays: no running arrays' >&2; exit 1; }
+{
+    grep -v '^ARRAY[[:space:]]' "$conf" || :
+    printf '%s\n' "$scan"
+} > "$conf.bootkit" || exit 1
+cat "$conf.bootkit" > "$conf" || exit 1
+rm -f "$conf.bootkit"

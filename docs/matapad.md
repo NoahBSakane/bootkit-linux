@@ -47,7 +47,7 @@ mode=<full か os-only。省略すると full>
 
 ## 導入先の構成
 
-IceWM と日本語のフォント・入力環境、Cockpit のシステム・ストレージ管理、OpenSSH、`mdadm`、`btrfs-progs`、`smartmontools`、`restic`、`cryptsetup`、`curl` を利用できる。コンソールと SSH で導入時の一般ユーザーを使う。起動先はテキストログインで、IceWM はログイン後に `startx` で起動する。ホスト名は preseed で `mataPad` に決めており、導入中には聞かず、DHCP が名前を渡しても `mataPad` にする。導入後は `hostnamectl set-hostname` で変えられる。Cockpit は `cockpit.socket` を有効にする。
+IceWM と日本語のフォント・入力環境、Cockpit のシステム・ストレージ管理、OpenSSH、`mdadm`、`btrfs-progs`、`smartmontools`、`restic`、`cryptsetup`、`curl` を利用できる。コンソールと SSH で導入時の一般ユーザーを使う。起動先はテキストログインで、IceWM はログイン後に `startx` で起動する。ホスト名は preseed で `mataPad` に決めており、導入中には聞かず、DHCP が名前を渡しても `mataPad` にする。導入後は `hostnamectl set-hostname` で変えられる。Cockpit は `cockpit.socket` を有効にする。`/etc/mdadm/mdadm.conf` には、導入中に組んでいた RAID(`mode=os-only` で組まれていればデータ用 RAID も)の ARRAY 行を書く。
 
 diag 層は導入しないため、`memtester`・`testdisk`・`lvm2`・`kpartx` などの診断用の道具は入らない。memtest86+ も入らず、`/boot` に実体はなく、GRUB のメニューにも項目はない。Live 用の `live-boot`・`live-config` と、安全モード・toram・`ssh-on` などの bootkit の Live 用の部品は導入時に削除し、`grub-pc` を加える。削除する部品は[層の構成](layers.md)の「起動とインストール」に書いた。
 

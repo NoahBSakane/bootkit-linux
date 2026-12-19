@@ -76,10 +76,10 @@ Debian Installer の `Start installer` で選ぶ cli・icewm・lxqt は、対応
 各差分は追加・上書きだけで構成し、削除を表す whiteout と opaque 属性をビルド時に検査する。d-i のコピー失敗は画面と `/var/log/syslog` に理由を出す。
 
 - `cli`: コマンドラインのみ。
-- `lxqt`: LXQt と Calamares を足す。
+- `lxqt`: LXQt と Calamares を足す。電源管理の初回の通知と電池の監視は、電池のある機器だけで出す。
 - `icewm`: 軽量な IceWM を足す。tty1 の自動ログイン後に X を起動する。起動オプション `nox` を付けると CLI のままで、あとから `startx` で起動できる。
 
-IceWM では、携帯回線モデムを管理する ModemManager を削除する(NetworkManager は残す)。キーボードは JIS 配列が既定で、`Ctrl+Alt+K` で JIS / US を切り替える。端末から `kbd-toggle` を実行すると、切り替え後の配列名(`jp` / `us`)を表示する。起動時から US 配列にするには、起動メニューでカーネルの起動オプションの `keyboard-layouts=jp` を `keyboard-layouts=us` に変更する。`nox` で CLI のまま起動した場合も、`kbd-toggle` で切り替えられる(コンソールの配列変更には root 権限が必要なため、`sudo kbd-toggle` を使う)。
+IceWM では、携帯回線モデムを管理する ModemManager を削除する(NetworkManager は残す)。キーボードは US 配列が既定で(Live も Debian Installer の導入先も)、`Ctrl+Alt+K` で US / JIS を切り替える。端末から `kbd-toggle` を実行すると、切り替え後の配列名(`jp` / `us`)を表示する。起動時から JIS 配列にするには、起動メニューでカーネルの起動オプションの `keyboard-layouts=us` を `keyboard-layouts=jp` に変更する。`nox` で CLI のまま起動した場合も、`kbd-toggle` で切り替えられる(コンソールの配列変更には root 権限が必要なため、`sudo kbd-toggle` を使う)。
 
 日本語入力の Fcitx5 / Mozc は同梱するが、自動では起動しない。IceWM 上で `Ctrl+Alt+J`、または端末から `ime-on` で起動し、そのあとに起動するアプリで日本語入力を使う。入力用の環境変数は X セッションの開始時に設定する。IceWM の既定のキー割り当て(`Alt+Tab` など)も使える。
 
@@ -95,6 +95,8 @@ Live と導入先(d-i・Calamares)の書式は次のとおり。英語の表示�
 - 数値: 桁区切りなし、小数点は `.`(`LC_NUMERIC=C.UTF-8`)。
 - 用紙と単位: A4 と SI 単位(`en_GB.UTF-8`)。
 - 並べ替え: 文字コード順(`LC_COLLATE=C.UTF-8`)。
+
+LXQt のログイン画面(SDDM)の時刻は、テーマが書式を決めているので別に直し、`2026-12-17(Thu) 20:22` の形にする。
 
 ## SSH
 

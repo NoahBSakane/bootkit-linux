@@ -13,6 +13,7 @@ rm -f config/includes.chroot/etc/calamares/modules/unpackfs.conf \
     config/includes.chroot/etc/calamares/modules/shellprocess-bootkit-live-parts.conf \
     config/includes.chroot/etc/calamares/modules/locale.conf \
     config/includes.chroot/usr/local/bin/bootkit-install-icon \
+    config/includes.chroot/usr/local/bin/bootkit-powermanagement \
     config/includes.chroot/etc/systemd/system/openipmi.service.d/bmc.conf \
     config/includes.chroot/usr/lib/bootkit/remove-live-parts \
     config/includes.chroot/usr/lib/bootkit/remove-bios-efi-boot \
@@ -126,6 +127,38 @@ if [ -f "$icon" ]; then
 fi
 EOF
         chmod +x config/includes.chroot/usr/local/bin/bootkit-install-icon
+        # LXQt の電源管理は、初回に「初めて起動した」通知を出し、電池が無い機器では「No battery!」も出す。
+        # 電池の無い機器では、初回の確認を済ませた設定(電池の監視なし)を先に書いて、どちらも出さない。
+        # 電池がある機器と、設定が既にある利用者には何もしない。0250 の hook が自動起動をこれに差し替える。
+        cat > config/includes.chroot/usr/local/bin/bootkit-powermanagement <<'EOF'
+#!/bin/sh
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/lxqt/lxqt-powermanagement.conf
+supplies=${BOOTKIT_POWER_SUPPLY:-/sys/class/power_supply}
+lids=${BOOTKIT_LID:-/proc/acpi/button/lid}
+has_battery() {
+    for supply in "$supplies"/*; do
+        [ -r "$supply/type" ] || continue
+        [ "$(cat "$supply/type")" = Battery ] || continue
+        # マウスなど周辺機器の電池(scope が Device)は数えない。
+        if [ -r "$supply/scope" ] && [ "$(cat "$supply/scope")" = Device ]; then
+            continue
+        fi
+        return 0
+    done
+    return 1
+}
+if [ ! -e "$conf" ] && ! has_battery; then
+    lid=false
+    for entry in "$lids"/*; do
+        if [ -e "$entry" ]; then lid=true; fi
+    done
+    mkdir -p "${conf%/*}"
+    printf '%s\n' '[General]' 'enableBatteryWatcher=false' 'enableIdlenessWatcher=true' \
+        "enableLidWatcher=$lid" 'runCheckLevel=1' > "$conf"
+fi
+exec lxqt-powermanagement "$@"
+EOF
+        chmod +x config/includes.chroot/usr/local/bin/bootkit-powermanagement
         # 導入先に Live 用の部品と Calamares 本体を残さない。Debian Installer 側は
         # finish-install.d/13bootkit-live-parts が同じスクリプトを使う。
         mkdir -p config/includes.chroot/usr/lib/bootkit
@@ -151,18 +184,23 @@ EOF
 #!/bin/sh
 # calamares-settings-debian の設定に、Live 用の部品を消す手順と、Calamares 本体と
 # live-boot-initramfs-tools の削除を足す。後者は Debian の削除一覧になく、initrd に live の scripts が残る。
+# あわせて Calamares の起動・時刻帯の初期値・ログイン画面の時刻表示を直す。
 # 書式が変わって差し込み位置が一つに定まらなければ、ビルドを止める。
 set -eu
 settings=/etc/calamares/settings.conf
 packages=/etc/calamares/modules/packages.conf
 icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
+power=/etc/xdg/autostart/lxqt-powermanagement.desktop
 launcher=/usr/bin/calamares-install-debian
+greeter=/usr/share/sddm/themes/debian-elarun/Main.qml
 [ "$(grep -c '^sequence:$' "$settings")" = 1 ]
 [ "$(grep -c '^  - initramfscfg$' "$settings")" = 1 ]
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
 [ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
+[ "$(grep -c '^Exec=lxqt-powermanagement$' "$power")" = 1 ]
 [ "$(grep -c '^pkexec calamares$' "$launcher")" = 1 ]
+[ "$(grep -c 'Qt.formatDateTime(new Date(), "dddd, dd MMMM yyyy HH:mm AP")' "$greeter")" = 1 ]
 # 位置が分からないときの時刻帯を、Asia/Yakutsk、UTC、Asia/Tokyo の順に、Calamares の一覧(zone.tab)に
 # あるものから選ぶ。zone.tab に UTC は無いので、Asia/Yakutsk が無ければ Asia/Tokyo になる。
 locale=/etc/calamares/modules/locale.conf
@@ -186,9 +224,19 @@ rm "$locale.bootkit"
 sed 's/^pkexec calamares$/LANGUAGE=en_US pkexec calamares/' "$launcher" > "$launcher.bootkit"
 cat "$launcher.bootkit" > "$launcher"
 rm "$launcher.bootkit"
+# ログイン画面(SDDM の debian-elarun)の時刻は、24 時間表示(HH)に午前・午後(AP)が付き「20:22 PM」になる。
+# ISO 式の日付と 24 時間表示にする。テーマのパッケージを更新すると元に戻る。
+sed 's/Qt.formatDateTime(new Date(), "dddd, dd MMMM yyyy HH:mm AP")/Qt.formatDateTime(new Date(), "yyyy-MM-dd(ddd) HH:mm")/' \
+    "$greeter" > "$greeter.bootkit"
+cat "$greeter.bootkit" > "$greeter"
+rm "$greeter.bootkit"
 sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
 cat "$icon.bootkit" > "$icon"
 rm "$icon.bootkit"
+# 電源管理の通知は電池のある機器だけに出す(bootkit-powermanagement)。
+sed 's/^Exec=lxqt-powermanagement$/Exec=bootkit-powermanagement/' "$power" > "$power.bootkit"
+cat "$power.bootkit" > "$power"
+rm "$power.bootkit"
 awk '
     $0 == "sequence:" {
         print "instances:"
@@ -248,7 +296,7 @@ else
     # コンソールは配列名を取得できないため、最後の切り替えを記録する。
     state_dir=${XDG_STATE_HOME:-$HOME/.local/state}
     state_file=$state_dir/kbd-toggle-console
-    current=jp
+    current=us
     if [ -r /etc/default/keyboard ]; then
         current=$(sed -n 's/^XKBLAYOUT="\([^" ]*\)"/\1/p' /etc/default/keyboard)
     fi

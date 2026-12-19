@@ -248,7 +248,7 @@ else
     # コンソールは配列名を取得できないため、最後の切り替えを記録する。
     state_dir=${XDG_STATE_HOME:-$HOME/.local/state}
     state_file=$state_dir/kbd-toggle-console
-    current=jp
+    current=us
     if [ -r /etc/default/keyboard ]; then
         current=$(sed -n 's/^XKBLAYOUT="\([^" ]*\)"/\1/p' /etc/default/keyboard)
     fi

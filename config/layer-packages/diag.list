@@ -126,15 +126,29 @@ python3-pyfuse3
 usb.ids
 mtools
 unzip
+# 推奨から戻す物(Noah の判断、2026-12-19)。bash-completion: Tab でオプションなどを補完する。
+# os-prober: GRUB を直すときに他の OS を探す。zip: zip で圧縮する。lrzsz: シリアルでのファイル転送(ZMODEM)。
+# patch: patch コマンド。署名付き GRUB・shim・mokutil は、Secure Boot の PC の起動修復用(下のアーキテクチャ別)。
+bash-completion
+os-prober
+zip
+lrzsz
+patch
 
 # 起動ローダー修復(アーキテクチャ別)
 #if ARCHITECTURES amd64
 grub-pc-bin
 grub-efi-amd64-bin
+grub-efi-amd64-signed
+shim-signed
+mokutil
 grub2-common
 memtest86+
 #endif
 #if ARCHITECTURES arm64
 grub-efi-arm64-bin
+grub-efi-arm64-signed
+shim-signed
+mokutil
 grub2-common
 #endif

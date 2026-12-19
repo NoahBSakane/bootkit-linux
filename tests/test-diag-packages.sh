@@ -124,3 +124,13 @@ if mode == '--mutation-check':
         print('PASS: 壊した版を検出 (' + name + ': ' + expected + ')')
 print('ALL PASS: 診断パッケージ・GUI 分離')
 PYTHON
+# 推奨から戻した物(2026-12-19)は、両アーキテクチャの diag 層に明示する。
+for arch in amd64 arm64; do
+    out=$(mktemp -d "${TMPDIR:-/tmp}/diag-rec.XXXXXX")
+    sh "$HERE/auto/flavor" diag "$out" "$arch" > /dev/null
+    for package in bash-completion os-prober zip lrzsz patch "grub-efi-$arch-signed" shim-signed mokutil; do
+        grep -qx "$package" "$out/diag.packages" || { echo "FAIL: $arch の diag に $package がない" >&2; exit 1; }
+    done
+    rm -rf "${out:?}"
+done
+echo 'ALL PASS: 推奨から戻した物'

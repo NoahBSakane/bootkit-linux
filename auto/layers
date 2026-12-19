@@ -130,7 +130,7 @@ build_layer() {
         sh auto/flavor "$layer" "$dir" "$arch"
         list=$dir/config/package-lists/$layer.list.chroot
         case "$name" in
-            # diag は道具だけを入れる。推奨パッケージ(openipmi・pcscd・shim など)は入れず、
+            # diag は道具だけを入れる。推奨パッケージ(pcscd・usbmuxd など)は入れず、
             # 要る物は diag.list に書く。
             10-diag) list=$dir/diag.packages; options=(--no-install-recommends modemmanager-) ;;
             10-icewm-matapad) options+=(modemmanager-) ;;

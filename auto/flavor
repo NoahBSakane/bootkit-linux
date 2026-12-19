@@ -151,18 +151,21 @@ EOF
 #!/bin/sh
 # calamares-settings-debian の設定に、Live 用の部品を消す手順と、Calamares 本体と
 # live-boot-initramfs-tools の削除を足す。後者は Debian の削除一覧になく、initrd に live の scripts が残る。
+# あわせて Calamares の起動・時刻帯の初期値・ログイン画面の時刻表示を直す。
 # 書式が変わって差し込み位置が一つに定まらなければ、ビルドを止める。
 set -eu
 settings=/etc/calamares/settings.conf
 packages=/etc/calamares/modules/packages.conf
 icon=/etc/xdg/autostart/calamares-desktop-icon.desktop
 launcher=/usr/bin/calamares-install-debian
+greeter=/usr/share/sddm/themes/debian-elarun/Main.qml
 [ "$(grep -c '^sequence:$' "$settings")" = 1 ]
 [ "$(grep -c '^  - initramfscfg$' "$settings")" = 1 ]
 if grep -q '^instances:' "$settings"; then echo "$settings already has instances" >&2; exit 1; fi
 [ "$(grep -c "^      - 'calamares-settings-debian'$" "$packages")" = 1 ]
 [ "$(grep -c '^Exec=add-calamares-desktop-icon$' "$icon")" = 1 ]
 [ "$(grep -c '^pkexec calamares$' "$launcher")" = 1 ]
+[ "$(grep -c 'Qt.formatDateTime(new Date(), "dddd, dd MMMM yyyy HH:mm AP")' "$greeter")" = 1 ]
 # 位置が分からないときの時刻帯を、Asia/Yakutsk、UTC、Asia/Tokyo の順に、Calamares の一覧(zone.tab)に
 # あるものから選ぶ。zone.tab に UTC は無いので、Asia/Yakutsk が無ければ Asia/Tokyo になる。
 locale=/etc/calamares/modules/locale.conf
@@ -186,6 +189,12 @@ rm "$locale.bootkit"
 sed 's/^pkexec calamares$/LANGUAGE=en_US pkexec calamares/' "$launcher" > "$launcher.bootkit"
 cat "$launcher.bootkit" > "$launcher"
 rm "$launcher.bootkit"
+# ログイン画面(SDDM の debian-elarun)の時刻は、24 時間表示(HH)に午前・午後(AP)が付き「20:22 PM」になる。
+# ISO 式の日付と 24 時間表示にする。テーマのパッケージを更新すると元に戻る。
+sed 's/Qt.formatDateTime(new Date(), "dddd, dd MMMM yyyy HH:mm AP")/Qt.formatDateTime(new Date(), "yyyy-MM-dd(ddd) HH:mm")/' \
+    "$greeter" > "$greeter.bootkit"
+cat "$greeter.bootkit" > "$greeter"
+rm "$greeter.bootkit"
 sed 's/^Exec=add-calamares-desktop-icon$/Exec=bootkit-install-icon/' "$icon" > "$icon.bootkit"
 cat "$icon.bootkit" > "$icon"
 rm "$icon.bootkit"

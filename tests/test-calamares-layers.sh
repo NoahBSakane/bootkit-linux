@@ -81,7 +81,7 @@ fixture=$WORK/fixture
 mkdir -p "$fixture/modules"
 # The hook runs from inside the fixture so that the path may hold spaces.
 sed -e "s#/etc/calamares#.#g" -e "s#/etc/xdg/autostart#.#g" -e "s#/usr/share/zoneinfo#./zoneinfo#g" \
-    -e "s#/usr/bin#.#g" \
+    -e "s#/usr/bin#.#g" -e "s#/usr/share/sddm/themes/debian-elarun#.#g" \
     "$WORK/0250.hook" > "$WORK/0250-local.hook"
 write_fixture() {
     mkdir -p "$fixture/zoneinfo"
@@ -94,6 +94,14 @@ Type=Application
 Name=Add Calamares Desktop Icon
 Exec=add-calamares-desktop-icon
 NoDisplay=true
+EOF
+    cat > "$fixture/Main.qml" <<'EOF'
+                    Timer {
+                        id: time
+                        onTriggered: {
+                            dateTime.text = Qt.formatDateTime(new Date(), "dddd, dd MMMM yyyy HH:mm AP")
+                        }
+                    }
 EOF
     cat > "$fixture/calamares-install-debian" <<'EOF'
 #!/bin/sh
@@ -152,6 +160,11 @@ grep -qx 'LANGUAGE=en_US pkexec calamares' "$fixture/calamares-install-debian" |
     { echo 'FAIL: Calamares is not started with LANGUAGE=en_US' >&2; exit 1; }
 [ "$(wc -l < "$fixture/calamares-install-debian")" = 5 ] ||
     { echo 'FAIL: Calamares launcher lost its other lines' >&2; exit 1; }
+# ログイン画面の時刻を ISO 式の日付と 24 時間表示にする(午前・午後を付けない)。
+grep -qF 'dateTime.text = Qt.formatDateTime(new Date(), "yyyy-MM-dd(ddd) HH:mm")' "$fixture/Main.qml" ||
+    { echo 'FAIL: greeter clock still shows AM/PM' >&2; exit 1; }
+[ "$(wc -l < "$fixture/Main.qml")" = 6 ] ||
+    { echo 'FAIL: greeter lost its other lines' >&2; exit 1; }
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ran twice' >&2; exit 1
 fi
@@ -176,6 +189,11 @@ write_fixture
 sed -i 's/^Exec=.*/Exec=other/' "$fixture/calamares-desktop-icon.desktop"
 if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
     echo 'FAIL: Calamares hook ignored a changed icon autostart' >&2; exit 1
+fi
+write_fixture
+sed -i 's/ AP"/"/' "$fixture/Main.qml"
+if (cd "$fixture" && sh "$WORK/0250-local.hook") 2>/dev/null; then
+    echo 'FAIL: Calamares hook ignored a changed greeter clock' >&2; exit 1
 fi
 write_fixture
 sed -i 's/^pkexec calamares$/pkexec other/' "$fixture/calamares-install-debian"

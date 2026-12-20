@@ -20,6 +20,60 @@ seed() {
     db_fset "$1" seen true
 }
 
+# /dev/disk/by-id の置き場。試験では sed で偽の /dev への相対パスに置き換える。
+byid_dir=/dev/disk/by-id
+
+# disks= の先頭(デバイス名・by-id・serial)を実在のディスク名へ解決する。結果は resolved_dev。
+# 解決できない・2 台以上に当たる・区画を指す場合は abort する(何も消さずに電源を切る)。
+# serial は /sys/block/*/device/serial を先に見る。無ければ udevadm の ID_SERIAL_SHORT も見る。
+resolve_disk() {
+    set +f
+    resolved_dev=
+    case "$1" in
+        serial=*)
+            want=${1#serial=}
+            found=
+            count=0
+            for blk in /sys/block/*; do
+                [ -d "$blk/device" ] || continue
+                [ ! -f "$blk/partition" ] || continue
+                [ -f "$blk/device/serial" ] || continue
+                ser=$(cat "$blk/device/serial" 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)
+                if [ "$ser" = "$want" ]; then
+                    count=$((count + 1))
+                    found=${blk##*/}
+                fi
+            done
+            if [ "$count" -eq 0 ]; then
+                for blk in /sys/block/*; do
+                    [ -d "$blk" ] || continue
+                    [ ! -f "$blk/partition" ] || continue
+                    ser=$(udevadm info -q property -n "/dev/${blk##*/}" 2>/dev/null | sed -n 's/^ID_SERIAL_SHORT=//p' | head -n 1)
+                    if [ "$ser" = "$want" ]; then
+                        count=$((count + 1))
+                        found=${blk##*/}
+                    fi
+                done
+            fi
+            [ "$count" -eq 1 ] || abort
+            resolved_dev=$found
+            return
+            ;;
+        by-id/*) byid=${1#by-id/} ;;
+        */by-id/*) byid=${1##*/by-id/} ;;
+        *) resolved_dev=$1; return ;;
+    esac
+    # by-id の区画(-partN)は対象にしない。
+    case "$byid" in *-part[0-9]*) abort ;; esac
+    link=$byid_dir/$byid
+    [ -L "$link" ] || [ -e "$link" ] || abort
+    target=$(readlink "$link") || abort
+    resolved_dev=${target##*/}
+    [ -n "$resolved_dev" ] || abort
+    [ -d "/sys/block/$resolved_dev" ] || abort
+    [ ! -f "/sys/block/$resolved_dev/partition" ] || abort
+}
+
 # SMART を読む道具は installer にないので、ISO の基本層の smartctl を chroot で使う。使えなければ SMART を見ない。
 smart_root=/run/bootkit-matapad-sq
 smart_setup() {
@@ -178,9 +232,22 @@ printf '%s\n' "$username" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' || abort
 printf '%s\n' "$hash" | grep -Eq '^\$(y|6)\$([a-zA-Z0-9./=]+\$){1,2}[a-zA-Z0-9./]{43,86}$' || abort
 case "$expect" in *[\*\?\[]*) abort ;; esac
 # 型番(4 番目の欄)は省略でき、書いても照合しない。
+# 先頭はデバイス名か、by-id/<名前>・/dev/disk/by-id/<名前>・serial=<シリアル>。
+spec='([a-z][a-z0-9]*|by-id/[A-Za-z0-9._-]+|/dev/disk/by-id/[A-Za-z0-9._-]+|serial=[A-Za-z0-9._-]+)'
 printf '%s\n' "$expect" |
-    grep -Eq '^[a-z][a-z0-9]*:[0-9]+:[0-9]+(:[^,]+)?(,[a-z][a-z0-9]*:[0-9]+:[0-9]+(:[^,]+)?){2}$' || abort
-[ "$(printf '%s\n' "$expect" | tr ',' '\n' | cut -d: -f1 | sort -u | wc -l)" -eq 3 ] || abort
+    grep -Eq "^${spec}:[0-9]+:[0-9]+(:[^,]+)?(,${spec}:[0-9]+:[0-9]+(:[^,]+)?){2}$" || abort
+# by-id・serial は実在のディスク名へ解決してから state に書く(続きの照合・partman・grub は名前で受ける)。
+resolved=
+IFS=,
+# shellcheck disable=SC2086
+set -- $expect
+unset IFS
+for entry do
+    resolve_disk "${entry%%:*}"
+    resolved=${resolved:+$resolved,}${resolved_dev}:${entry#*:}
+done
+[ "$(printf '%s\n' "$resolved" | tr ',' '\n' | cut -d: -f1 | sort -u | wc -l)" -eq 3 ] || abort
+expect=$resolved
 printf '%s\n' "$mode" > "$state-mode"
 printf '%s\n' "$wipe" > "$state-wipe"
 printf '%s\n' "$expect" > "$state"

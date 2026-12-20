@@ -10,6 +10,7 @@ mkdir -p "$media" "$WORK/run" "$WORK/sys/class/block" "$WORK/bin"
 cp "$HERE/examples/preseed-matapad-raid1.cfg" "$media/"
 cd "$WORK"
 sed 's|/usr/share/debconf/confmodule|./confmodule|; s|/sys/|sys/|g;
+     s|byid_dir=/dev/disk/by-id|byid_dir=dev/disk/by-id|;
      s|/run/|run/|g; s|/cdrom/|cdrom/|g; s|/etc/mdadm|mdadm|g' \
     "$installer/usr/lib/bootkit/matapad-preseed" > preseed
 cat > "$WORK/confmodule" <<'STUB'
@@ -27,9 +28,22 @@ cat > "$WORK/bin/umount" <<'STUB'
 #!/bin/sh
 rm -f "$1/bootkit-matapad.conf"
 STUB
-for stub in udevadm modprobe depmod logger; do
+for stub in modprobe depmod logger; do
     printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/$stub"
 done
+# udevadm settle は無言で成功し、info は ID_SERIAL_SHORT を返す(sdc だけ偽のシリアル)。
+cat > "$WORK/bin/udevadm" <<'STUB'
+#!/bin/sh
+case "$*" in
+    *info*)
+        case "$*" in
+            */sdc) printf 'ID_SERIAL_SHORT=FIXTURESERIALC\n' ;;
+            *) printf 'ID_SERIAL_SHORT=OTHER\n' ;;
+        esac
+        ;;
+esac
+exit 0
+STUB
 # 拒否したときの電源断を、試験では記録だけにする(本物を呼ばない)。
 cat > "$WORK/bin/poweroff" <<'STUB'
 #!/bin/sh
@@ -70,8 +84,10 @@ sh "$WORK/preseed"
 [ -x "$installer/usr/lib/finish-install.d/08bootkit-matapad" ]
 grep -Fx 'd-i preseed/early_command string /usr/lib/bootkit/matapad-preseed' "$installer/preseed-matapad.cfg"
 # ホスト名は導入中に聞かず、DHCP の名前より優先して mataPad にする。
-grep -Fx 'd-i netcfg/hostname string mataPad' "$installer/preseed-matapad.cfg"
 grep -Fx 'd-i netcfg/get_hostname string mataPad' "$installer/preseed-matapad.cfg"
+grep -Fx 'd-i netcfg/get_domain string' "$installer/preseed-matapad.cfg"
+grep -Fx 'd-i netcfg/hostname string mataPad' "$installer/preseed-matapad.cfg"
+grep -Fx 'd-i netcfg/domain string' "$installer/preseed-matapad.cfg"
 expect='sda:30:40:Fixture A,nvme0n1:40:50:Fixture B,sdc:50:60:Fixture C'
 # shellcheck disable=SC2016
 printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$expect" > "$WORK/usb/bootkit-matapad.conf"
@@ -212,4 +228,72 @@ done
 : > "$WORK/calls"
 (sh hook)
 [ ! -s "$WORK/calls" ]
+# disks= の先頭は by-id・serial でも書ける。インストーラーで実在のディスク名へ解決してから渡す。
+# sda・nvme0n1 は /sys の serial で引き、sdc は serial ファイルが無いので udevadm の ID_SERIAL_SHORT で引く。
+printf 'FIXTURESERIALA\n' > "$WORK/sys/block/sda/device/serial"
+printf 'FIXTURESERIALB\n' > "$WORK/sys/block/nvme0n1/device/serial"
+mkdir -p "$WORK/dev/disk/by-id"
+ln -s ../../sda "$WORK/dev/disk/by-id/ata-FIXTURE_A"
+ln -s ../../nvme0n1 "$WORK/dev/disk/by-id/nvme-FIXTURE_B"
+# by-id(短い形)・serial(/sys)・デバイス名の混在。wipe=yes は前の試験で nvme0n1 に書いた 1 バイトを許すため。
+byid_expect='by-id/ata-FIXTURE_A:30:40:Fixture A,serial=FIXTURESERIALB:40:50:Fixture B,sdc:50:60:Fixture C'
+# shellcheck disable=SC2016
+printf 'wipe=yes\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$byid_expect" > "$WORK/usb/bootkit-matapad.conf"
+sh "$WORK/preseed"
+[ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$expect" ]
+: > "$WORK/calls"
+sh "$WORK/preseed" partition
+grep -Fx "guard $expect " "$WORK/calls"
+grep -Fx recipe "$WORK/calls"
+grep -Fx 'set partman-auto/disk /dev/sda /dev/nvme0n1 /dev/sdc' "$WORK/calls"
+# /dev/disk/by-id/ の形と、serial ファイルの無い sdc の udevadm 経由の解決。
+full_expect='/dev/disk/by-id/ata-FIXTURE_A:30:40:Fixture A,nvme0n1:40:50:Fixture B,serial=FIXTURESERIALC:50:60:Fixture C'
+# shellcheck disable=SC2016
+printf 'wipe=yes\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$full_expect" > "$WORK/usb/bootkit-matapad.conf"
+sh "$WORK/preseed"
+[ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$expect" ]
+: > "$WORK/calls"
+sh "$WORK/preseed" partition
+grep -Fx "guard $expect " "$WORK/calls"
+grep -Fx recipe "$WORK/calls"
+# 同じシリアルが 2 台に当たる場合は止まる。
+printf 'DUPLICATESERIAL\n' > "$WORK/sys/block/sda/device/serial"
+printf 'DUPLICATESERIAL\n' > "$WORK/sys/block/nvme0n1/device/serial"
+# shellcheck disable=SC2016
+printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 'serial=DUPLICATESERIAL:30:40,nvme0n1:40:50,sdc:50:60' > "$WORK/usb/bootkit-matapad.conf"
+: > "$WORK/calls"
+if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+grep -Fx poweroff "$WORK/calls"
+# 解決できない・2 つの項目が同じディスクになる・区画を指す by-id は止まる。
+ln -s ../../sda1 "$WORK/dev/disk/by-id/ata-FIXTURE_A_LINKPART"
+mkdir -p "$WORK/sys/block/sda1"
+touch "$WORK/sys/block/sda1/partition"
+for bad_disks in \
+    'by-id/ata-NOSUCH:30:40,nvme0n1:40:50,sdc:50:60' \
+    'serial=NOPE:30:40,nvme0n1:40:50,sdc:50:60' \
+    'sda:30:40,by-id/ata-FIXTURE_A:40:50,sdc:50:60' \
+    'by-id/ata-FIXTURE_A-part1:30:40,nvme0n1:40:50,sdc:50:60' \
+    'by-id/ata-FIXTURE_A_LINKPART:30:40,nvme0n1:40:50,sdc:50:60'; do
+    # shellcheck disable=SC2016
+    printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$bad_disks" > "$WORK/usb/bootkit-matapad.conf"
+    : > "$WORK/calls"
+    if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+    grep -Fx poweroff "$WORK/calls"
+done
+rm -rf "$WORK/sys/block/sda1"
+# by-id が USB のディスクを指す場合は、解決できても照合で止まり、何も消さない。
+mkdir -p "$WORK/sys/devices/usb1/fixture/sdz/device"
+printf '%s\n' 107421875 > "$WORK/sys/devices/usb1/fixture/sdz/size"
+printf '0\n' > "$WORK/sys/devices/usb1/fixture/sdz/removable"
+printf 'USB FIXTURE\n' > "$WORK/sys/devices/usb1/fixture/sdz/device/model"
+ln -s ../devices/usb1/fixture/sdz "$WORK/sys/block/sdz"
+ln -s ../../sdz "$WORK/dev/disk/by-id/ata-USB_FIXTURE"
+# shellcheck disable=SC2016
+printf 'wipe=yes\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 'by-id/ata-FIXTURE_A:30:40,nvme0n1:40:50,by-id/ata-USB_FIXTURE:50:60' > "$WORK/usb/bootkit-matapad.conf"
+sh "$WORK/preseed"
+[ "$(cat "$WORK/run/bootkit-matapad-disks")" = 'sda:30:40,nvme0n1:40:50,sdz:50:60' ]
+: > "$WORK/calls"
+if sh "$WORK/preseed" partition 2>/dev/null; then exit 1; fi
+grep -Fx poweroff "$WORK/calls"
+if grep -q '^recipe' "$WORK/calls"; then exit 1; fi
 printf '%s\n' 'PASS: USB credentials, disk guard, empty/wipe/os-only modes, three RAID members, boot devices and recipe'

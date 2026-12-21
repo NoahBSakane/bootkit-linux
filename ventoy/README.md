@@ -1,53 +1,6 @@
 # Ventoy の USB 用の一式
 
-> 現行の統合 ISO は再層化版(`ubuntu-merge-26.04.1-amd64-relayer.iso`)で、USB には
-> `/ISO/live/ubuntu-merge-26.04.1-amd64-relayer.iso` に置く(Ventoy の起動モードは
-> 同じく **Boot in grub2 mode**)。再層化版の QEMU 上の Ventoy での起動確認は
-> [docs/ubuntu-merge-relayer.md](../docs/ubuntu-merge-relayer.md) の「QEMU 上の Ventoy での起動」
-> を参照する。以下の本文は旧設計(B2)の ISO を対象にした記述である。
-
-Ubuntu・Lubuntu・Ubuntu Server 26.04.1 amd64 は、共通層を共有する
-統合 ISO (B2) で使う。Ventoy は **1.1.18 以上**とし、ISO 選択後に
-**Boot in grub2 mode** を選ぶ。
-
-## 統合 ISO の配置と起動
-
-USB の第 1 パーティションへ、次の配置で統合 ISO を置く。
-
-```text
-/ISO/live/ubuntu-merge-26.04.1-amd64.iso
-```
-
-ISO 内の GRUB メニューで、3 OS それぞれの通常・safe graphics・copy to RAM
-の計 9 項目を選ぶ。copy to RAM は選択した OS の層だけを RAM へ複写する。
-起動に必要な GRUB と追加 cpio は ISO に含まれ、Ventoy の injection や
-conf_replace、追加パック、永続化用の `.dat` は不要。
-
-表示名の雛形は [merge/ventoy.json](merge/ventoy.json)。既存の設定へは、
-手元に保存した JSON を入力にして次のように統合する。
-
-```sh
-python3 -I ventoy/merge-ventoy-json.py existing.json merged.json --dry-run
-python3 -I ventoy/merge-ventoy-json.py existing.json merged.json
-```
-
-統合 ISO の表示名だけを置き換え、他の ISO やプラグイン設定は保持する。
-同じ入力・出力への書き込みには `--in-place` が必要。
-既存の injection・conf_replace に統合 ISO 向けの試験設定があれば、
-その内容を別途照合する。設定の詳細は [統合 ISO 用設定](merge/README.md)、
-層構成・作成方法は [統合 ISO の仕様](../docs/ubuntu-merge.md)を参照する。
-
-## 起動の確認範囲
-
-Ventoy 1.1.18 の QEMU では、GRUB2 モードで UEFI の 3 OS と BIOS の Server の
-copy to RAM 起動が完了し、仮想 USB の取り外し後も全層読出し・Python・APT が
-成功した。通常モードは UEFI で `Failed to open \EFI\BOOT\ - No mapping`
-となり、180 秒以内に ISO メニューへ進まなかったため、GRUB2 モードを使う。
-
-実機・Secure Boot・safe graphics・OS インストール、BIOS の Lubuntu / Ubuntu は
-未検証。Server は取り外し後に残留 mapper の I/O エラーを記録したが、RAM の
-層読出しと Python・APT は成功した。条件と証拠は
-[Ventoy QEMU 検証](../docs/ventoy-qemu.md)を参照する。
+Ubuntu 統合 ISO の配置・起動・ventoy.json の統合は [ubuntix](https://github.com/NoahBSakane/ubuntix) に移った。そちらの文書を参照する。
 
 ## Ventoy の更新(Mac、MBR のディスク)
 
@@ -73,5 +26,4 @@ sudo python3 -I ventoy/update-ventoy-mbr.py --ventoy-dir ./ventoy-1.1.18 --backu
 make test
 ```
 
-通信不要の全テストには、統合 ISO 用 JSON の保持・置換・冪等性と、
-空白を含むパスの試験を含む。実媒体の更新や ISO の実起動は実行しない。
+通信不要の全テストには、空白を含むパスの試験を含む。実媒体の更新や ISO の実起動は実行しない。

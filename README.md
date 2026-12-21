@@ -4,7 +4,9 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 
 状態: **試作中**。実機での起動は、まだ確認していない。
 
-- [Ventoy の統合 Ubuntu ISO と Mac 用更新ツール](ventoy/README.md)
+- [Ventoy の Mac 用更新ツール](ventoy/README.md)
+
+Ubuntu 統合 ISO の一式は [ubuntix](https://github.com/NoahBSakane/ubuntix) へ移った。
 
 ## 何が入るか
 

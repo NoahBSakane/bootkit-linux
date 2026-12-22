@@ -1,0 +1,62 @@
+#!/bin/sh
+# USB の bootkit-authorized_keys(usb-files が探す)を、ROOT の利用者 USER の ~/.ssh/authorized_keys に入れる。
+#   使い方: usb-keys [--wait 秒] ROOT USER
+#   終了コード: 0 入れた、1 鍵のファイルがない、2 読めない・正しくない・入れられない
+# 鍵の行が 1 つでも正しくなければ、何も変えない。Live(ROOT は /)と mataPad の導入先(/target)で使う。
+set -u
+umask 077
+name=bootkit-authorized_keys
+run=${BOOTKIT_RUN:-/run}
+usb_files=${BOOTKIT_USB_FILES:-/usr/lib/bootkit/usb-files}
+log() {
+    printf 'bootkit-usb-keys: %s\n' "$*" >&2
+}
+wait=0
+if [ "${1:-}" = --wait ]; then
+    wait=${2:?--wait needs seconds}
+    shift 2
+fi
+root=${1:?usage: usb-keys [--wait SECONDS] ROOT USER}
+user=${2:?usage: usb-keys [--wait SECONDS] ROOT USER}
+root=${root%/}
+keygen() {
+    if [ -n "$root" ]; then chroot "$root" ssh-keygen "$@"; else ssh-keygen "$@"; fi
+}
+file=$(mktemp "$run/bootkit-usb-keys.XXXXXX") || exit 2
+trap 'rm -f "$file" "$file.part"' EXIT
+found=$("$usb_files" --wait "$wait" "$name" "$file") || exit $?
+log "found $name on $found"
+# 鍵の種類と本体と注釈だけを受け付ける(command= などの指定は受け付けない)。
+valid=
+while IFS= read -r line || [ -n "$line" ]; do
+    line=$(printf '%s' "$line" | tr -d '\r')
+    case "$line" in ''|'#'*) continue ;; esac
+    if ! printf '%s\n' "$line" |
+        grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}( [^[:cntrl:]]*)?$'; then
+        log "refused: a line in $name is not a plain public key"
+        exit 2
+    fi
+    if ! fingerprint=$(printf '%s\n' "$line" | keygen -l -f - 2>/dev/null); then
+        log "refused: a line in $name is not a valid public key"
+        exit 2
+    fi
+    log "key: $fingerprint"
+    valid="$valid$line
+"
+done < "$file"
+[ -n "$valid" ] || { log "refused: $name has no key"; exit 2; }
+account=$(awk -F: -v name="$user" '$1 == name { print $3, $4, $6 }' "$root/etc/passwd")
+# shellcheck disable=SC2086
+set -- $account
+if [ "$#" -ne 3 ] || [ ! -d "$root$3" ]; then
+    log "refused: user $user is missing"
+    exit 2
+fi
+ssh_dir=$root$3/.ssh
+if ! { mkdir -p "$ssh_dir" && chmod 0700 "$ssh_dir" && chown "$1:$2" "$ssh_dir" &&
+    printf '%s' "$valid" > "$ssh_dir/authorized_keys" && chmod 0600 "$ssh_dir/authorized_keys" &&
+    chown "$1:$2" "$ssh_dir/authorized_keys"; }; then
+    log "cannot write $ssh_dir/authorized_keys"
+    exit 2
+fi
+log "installed the keys for $user"

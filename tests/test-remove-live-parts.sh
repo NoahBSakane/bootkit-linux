@@ -24,8 +24,11 @@ usr/lib/live/config/0055-bootkit-locale
 usr/lib/bootkit/remove-bios-efi-boot
 usr/lib/bootkit/set-locale
 usr/lib/bootkit/usb-ssh
+usr/lib/bootkit/usb-files
+usr/lib/bootkit/usb-keys
 etc/systemd/system/bootkit-usb-ssh.service
 etc/ssh/sshd_config.d/bootkit-usb-ssh.conf
+etc/ssh/sshd_config.d/00-bootkit-ssh-on.conf
 usr/lib/bootkit/remove-live-parts'
 kept='usr/lib/live/boot/9990-main.sh
 usr/local/bin/survey
@@ -33,7 +36,8 @@ usr/local/bin/hw-survey
 etc/systemd/system/other.service
 etc/systemd/system/openipmi.service.d/bmc.conf
 etc/initramfs-tools/scripts/init-top/other
-etc/ssh/sshd_config.d/other.conf'
+etc/ssh/sshd_config.d/other.conf
+etc/systemd/system/bootkit-post-bundle.service'
 diag_links='multi-user.target.wants/openvpn.service
 multi-user.target.wants/rpcbind.service
 sockets.target.wants/rpcbind.socket

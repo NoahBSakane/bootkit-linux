@@ -1,0 +1,31 @@
+#!/bin/sh
+# Debian Installer のカーネルには exFAT の部品(exfat.ko)が無く、udeb にも無い。Ventoy のデータ区画は exFAT なので、
+# 導入の設定・鍵・束を読めるよう、installer と同じ版の linux-image から取り出して ISO の /bootkit/modules/<版>/ に置く。
+# 使うのは usb-files。版が合わないと読み込めないので、取り出せなければビルドを止める。
+# live-build は binary/ を作業場所にして、チェックサムと ISO を作る前に呼ぶ。
+set -eu
+initrd=install/initrd.gz
+[ -f "$initrd" ] || { echo "missing $initrd" >&2; exit 1; }
+versions=$(gzip -dc "$initrd" | cpio -t 2>/dev/null |
+    sed -n 's|^\(\./\)\{0,1\}usr/lib/modules/\([^/]*\)$|\2|p' | sort -u)
+[ -n "$versions" ] || { echo "no kernel modules in $initrd" >&2; exit 1; }
+work=$(mktemp -d)
+trap 'rm -rf "${work:?}"' EXIT
+chmod 0755 "$work"
+for version in $versions; do
+    (cd "$work" && apt-get download "linux-image-$version")
+    dpkg-deb -x "$work/linux-image-$version"_*.deb "$work/$version"
+    module=$(find "$work/$version" -name 'exfat.ko*' -type f)
+    target=bootkit/modules/$version
+    mkdir -p "$target"
+    case "$module" in
+        *.ko.xz) xz -dc "$module" > "$target/exfat.ko" ;;
+        *.ko) cp "$module" "$target/exfat.ko" ;;
+        *) echo "exfat.ko not found in linux-image-$version: $module" >&2; exit 1 ;;
+    esac
+    # insmod は依存を解かないので、ほかの部品に頼っていないことと、版を確かめる。
+    tr '\000' '\n' < "$target/exfat.ko" > "$work/info"
+    grep -qx 'depends=' "$work/info"
+    grep -q "^vermagic=$version " "$work/info"
+    echo "exfat.ko for the installer kernel $version: $(wc -c < "$target/exfat.ko") bytes"
+done

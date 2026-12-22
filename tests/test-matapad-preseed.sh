@@ -11,22 +11,21 @@ cp "$HERE/examples/preseed-matapad-raid1.cfg" "$media/"
 cd "$WORK"
 sed 's|/usr/share/debconf/confmodule|./confmodule|; s|/sys/|sys/|g;
      s|byid_dir=/dev/disk/by-id|byid_dir=dev/disk/by-id|;
+     s|/usr/lib/bootkit/usb-files|usb-files|;
      s|/run/|run/|g; s|/cdrom/|cdrom/|g; s|/etc/mdadm|mdadm|g' \
     "$installer/usr/lib/bootkit/matapad-preseed" > preseed
 cat > "$WORK/confmodule" <<'STUB'
 db_set() { printf 'set %s\n' "$*" >> "$WORK/calls"; }
 db_fset() { printf 'seen %s\n' "$*" >> "$WORK/calls"; }
 STUB
-cat > "$WORK/bin/mount" <<'STUB'
+# USB の探し方は usb-files の試験で確かめる。ここでは見つかった物を写すだけの代役を使う。
+cat > "$WORK/bin/usb-files" <<'STUB'
 #!/bin/sh
-[ "$*" = "-t vfat -o ro /dev/sdz1 $6" ] || exit 1
-if [ -e "$WORK/usb/bootkit-matapad.conf" ]; then
-    cp "$WORK/usb/bootkit-matapad.conf" "$6/"
-fi
-STUB
-cat > "$WORK/bin/umount" <<'STUB'
-#!/bin/sh
-rm -f "$1/bootkit-matapad.conf"
+[ "$1 $2 $3" = '--wait 10 bootkit-matapad.conf' ] || exit 9
+printf 'stdout belongs to debconf\n'
+[ ! -e "$WORK/usb/unreadable" ] || exit 2
+[ -e "$WORK/usb/bootkit-matapad.conf" ] || exit 1
+cp "$WORK/usb/bootkit-matapad.conf" "$4"
 STUB
 for stub in modprobe depmod logger; do
     printf '#!/bin/sh\nexit 0\n' > "$WORK/bin/$stub"
@@ -74,13 +73,22 @@ chmod +x "$WORK/bin/"*
 GUARD=$HERE/config/includes.binary/disk-guard.sh
 PATH=$WORK/bin:$PATH
 export GUARD PATH
-mkdir -p "$WORK/sys/devices/usb1/fixture/sdz1" "$WORK/usb"
-touch "$WORK/sys/devices/usb1/fixture/sdz1/partition"
-ln -s ../../devices/usb1/fixture/sdz1 "$WORK/sys/class/block/sdz1"
+mkdir -p "$WORK/usb"
 : > "$WORK/calls"
-sh "$WORK/preseed"
+# 設定が無ければ何も決めず、標準出力(debconf)にも書かない。
+[ -z "$(sh "$WORK/preseed" 2>/dev/null)" ]
 [ ! -s "$WORK/calls" ]
 [ ! -e "$WORK/run/bootkit-matapad-disks" ]
+# 設定があるのに読めなければ、何も消さずに電源を切る。
+touch "$WORK/usb/unreadable"
+if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+grep -Fx poweroff "$WORK/calls"
+rm "$WORK/usb/unreadable"
+[ ! -e "$WORK/run/bootkit-matapad-disks" ]
+[ -z "$(ls -A "$WORK/run")" ]
+# 導入中は網を使わないので設定しない。導入先の網は NetworkManager に任せる。
+grep -Fx 'd-i netcfg/enable boolean false' "$installer/preseed-matapad.cfg"
+grep -Fx 'd-i netcfg/target_network_config select loopback' "$installer/preseed-matapad.cfg"
 [ -x "$installer/usr/lib/finish-install.d/08bootkit-matapad" ]
 grep -Fx 'd-i preseed/early_command string /usr/lib/bootkit/matapad-preseed' "$installer/preseed-matapad.cfg"
 # ホスト名は導入中に聞かず、DHCP の名前より優先して mataPad にする。

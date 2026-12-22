@@ -203,6 +203,10 @@ check_common() {
         done
     done
     MOCK_SYSTEMCTL_STATUS=0
+    # パスワードを受け付ける設定は、試験用の場所に書かせる。
+    SSH_ON_CONF=$WORK/ssh-on.conf
+    export SSH_ON_CONF
+    sed 's|/etc/ssh/sshd_config.d/00-bootkit-ssh-on.conf|"$SSH_ON_CONF"|' "$ssh_on" > test-ssh-on
     for MOCK_UID in 1000 0; do
         if [ "$MOCK_UID" = 0 ]; then
             passwd_command='passwd user'
@@ -212,7 +216,8 @@ check_common() {
         for MOCK_PASSWD_STATUS in 0 1; do
             : > "$MOCK_SSH_LOG"
             # 案内も同じログで比較し、passwd より先に表示することを確かめる。
-            if sh "$ssh_on" >> "$MOCK_SSH_LOG"; then
+            rm -f "$WORK/ssh-on.conf"
+            if sh test-ssh-on >> "$MOCK_SSH_LOG"; then
                 [ "$MOCK_PASSWD_STATUS" = 0 ] || fail 'passwd 失敗でも ssh-on が成功した'
             else
                 [ "$MOCK_PASSWD_STATUS" != 0 ] || fail 'ssh-on の起動が失敗した'
@@ -221,10 +226,18 @@ check_common() {
                 'SSH を起動する。LAN から、user でログインできるようになる。先にパスワードを変更する' \
                 "$passwd_command" > expected-ssh
             if [ "$MOCK_PASSWD_STATUS" = 0 ]; then
-                printf '%s\n' 'sudo systemctl start ssh' 'systemctl start ssh' \
+                printf '%s\n' "sudo tee $WORK/ssh-on.conf" 'sudo systemctl restart ssh' 'systemctl restart ssh' \
                     'ip -brief address' 'eth0 UP 192.0.2.1/24' >> expected-ssh
             fi
-            cmp expected-ssh "$MOCK_SSH_LOG"
+            # パイプの両側の記録の順は決まらないので、並べ替えて比べる。
+            sort expected-ssh > expected-ssh.sorted
+            sort "$MOCK_SSH_LOG" | cmp expected-ssh.sorted -
+            if [ "$MOCK_PASSWD_STATUS" = 0 ]; then
+                contains "$WORK/ssh-on.conf" 'PasswordAuthentication yes'
+                contains "$WORK/ssh-on.conf" 'AuthenticationMethods any'
+            else
+                [ ! -e "$WORK/ssh-on.conf" ] || fail 'passwd 失敗でもパスワードを受け付ける設定を書いた'
+            fi
         done
     done
     MOCK_PASSWD_STATUS=0

@@ -87,12 +87,12 @@ mode=<full か os-only。省略すると full>
 
 保管機に使うパッケージを ISO から一緒に入れるので、導入中も導入後も網は要らない。
 
-- storage 層: `samba`・`mergerfs`・`xfsprogs`・`attr`・`hdparm`・`lm-sensors`・`fio`・`time`・`python3`・`gpg`・`gpgv`・`unattended-upgrades`・`avahi-daemon`・`cockpit`・`restic`・`cryptsetup`・`curl`(`config/layer-packages/storage.list`)。
+- storage 層: `samba`・`mergerfs`・`xfsprogs`・`attr`・`hdparm`・`lm-sensors`・`fio`・`time`・`python3`・`gpg`・`gpgv`・`unattended-upgrades`・`avahi-daemon`・`libnss-mdns`・`cockpit`・`restic`・`cryptsetup`・`curl`(`config/layer-packages/storage.list`)。
 - 基本層: `e2fsprogs`・`util-linux`・`mdadm`・`btrfs-progs`・`smartmontools`・`systemd-timesyncd`・`openssh-server`。
 
 Debian の既定どおり、`smbd`・`nmbd`・`avahi-daemon`・`unattended-upgrades` は自動で起動する。Samba の設定は Debian の既定のままで、共有は導入後に決める。
 
-導入中は網を設定しない(`netcfg/enable=false`)。ケーブルの有無や DHCP の返事を待たず、質問も出ない。導入先の有線の口は NetworkManager が受け持ち、DHCP サーバーが無ければ 169.254.x.x の住所を使う。Mac と LAN ケーブルで直結しても `ssh <利用者>@mataPad.local` で入れる([README の「LAN ケーブルの直結」](../README.md#lan-ケーブルの直結))。
+導入中は網を設定しない(`netcfg/enable=false`)。ケーブルの有無や DHCP の返事を待たず、質問も出ない。導入先の有線の口は NetworkManager が受け持ち、DHCP サーバーが無ければ 169.254.x.x の住所を使う。Mac と LAN ケーブルで直結しても `ssh <利用者>@mataPad.local` で入れる([README の「LAN ケーブルの直結」](../README.md#lan-ケーブルの直結))。mataPad からも、ほかの機械を `Dynamata.local` のような名前で引ける。
 
 IceWM と日本語のフォント・入力環境、Cockpit のシステム・ストレージ管理、OpenSSH、`mdadm`、`btrfs-progs`、`smartmontools`、`restic`、`cryptsetup`、`curl` を利用できる。コンソールと SSH で導入時の一般ユーザーを使う。起動先はテキストログインで、IceWM はログイン後に `startx` で起動する。ホスト名は preseed で `mataPad` に決めており、導入中には聞かず、DHCP が名前を渡しても変わらない。導入後は `hostnamectl set-hostname` で変えられる。Cockpit は `cockpit.socket` を有効にする。`/etc/mdadm/mdadm.conf` には、導入中に組んでいた RAID(`mode=os-only` で組まれていればデータ用 RAID も)の ARRAY 行を書く。
 

@@ -72,7 +72,7 @@ for arch in ('amd64', 'arm64'):
     storage = packages(root / 'config/layer-packages/storage.list')
     require(storage[:6] == ['cockpit', 'cockpit-storaged', 'cockpit-system', 'restic', 'cryptsetup', 'curl'] and
             sorted(storage[6:]) == sorted('samba mergerfs xfsprogs attr hdparm lm-sensors fio time python3 gpg gpgv '
-                                          'unattended-upgrades avahi-daemon'.split()),
+                                          'unattended-upgrades avahi-daemon libnss-mdns'.split()),
             'storage 層の一覧が不正')
     # 導入後の束が apt を使わずに済むよう、保管機が要る物は基本層か storage 層のどちらか一方にある。
     require(set('e2fsprogs util-linux mdadm btrfs-progs smartmontools systemd-timesyncd'.split()) <= base,

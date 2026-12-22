@@ -102,3 +102,28 @@ CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ、外への名前解�
 - d-i の導入先は `LANG=C.UTF-8` になる。基本層の `/etc/locale.conf` に既に `LANG=` があり、preseed の `en_US.UTF-8` が書き込まれない。
 - 時刻を合わせる部品(systemd-timesyncd・chrony)が無い。
 - Calamares の初期値は America/New_York・us 配列。起動すると Live の配列と時刻帯も変わる。導入先に導入の記録が残らない。
+
+## 結果(2026-12-22)
+
+CI の amd64 ISO を、Ventoy 1.1.18 で作った USB(データ用の区画は exFAT)の仮想ディスクに置き、QEMU(BIOS、xHCI の USB)で起動した。網は LAN ケーブルの直結と同じく、DHCP サーバーも外への道も無い 1 対 1 のつなぎにした。
+
+- 原因の再現: 直す前の ISO では、Live の `/dev/sda2` が 253:0(ISO)、`/dev/sda1` が 253:1(データ用の区画の写し)を指し、`bootkit-usb-ssh` は鍵を見つけずに黙って終わった。Ventoy の initramfs の hook が、起動の途中で名前を差し替えるため。
+- Live(icewm):
+  - 何も触らずに起動し、`VentoyPart:/bootkit/bootkit-authorized_keys` の鍵で `user` に SSH で入れた。パスワードと root は断られた。systemd の状態は running。
+  - `bootkit.local` が 169.254.x.x と fe80:: の両方を答えた。あとから DHCP サーバーを足すと配られた住所に替わり、ケーブルを抜いて挿し直すと数秒で 169.254.x.x に戻った。
+  - 鍵の無い USB では、SSH サーバーは開き、だれも入れなかった。
+  - Firefox が開いた。
+- mataPad の無人導入(3 台の RAID 1、`disks=` は serial と by-id):
+  - 設定・鍵・束を exFAT のデータ用の区画から読み、ケーブルを挿したまま、質問なしで電源が切れるまで進んだ。
+  - 導入先のホスト名は `mataPad`。起動から約 1 分半で、`mataPad.local` に導入時の一般ユーザーの鍵で SSH に入れた。
+  - storage 層の一覧のパッケージはすべて入り、`dpkg --audit` は無出力。Firefox と Live 用の部品は無い。
+  - 束は初回起動で 1 回だけ走って `ok` になり、再起動後は走らなかった。別に、途中で失敗する束でも試し、起動と SSH はそのままで、理由が記録に残った。
+
+気づいた動作(修正していない)は次のとおり。
+
+- DHCP サーバーの無い直結で起動すると、`NetworkManager-wait-online` が 1 分待って失敗し、systemd の状態は degraded になる。`nmbd`・`smbd` はそれを待つので、共有は起動から 1 分ほど遅れて開く。SSH は待たない。
+- 導入の記録に、無害な `getfattr: …: Operation not supported` が約 6,850 行出る。`10-icewm-matapad` 層に拡張属性が 1 つも無いため。
+- 導入の途中で `usbutils` を足そうとして失敗する警告が出る。ISO の pool に無いため。
+- QEMU では `systemd-ssh-generator` が AF_VSOCK の番号を読めず、起動のたびに失敗の行を出す。
+
+未実施は実機での起動(USB の相性、実際の NIC、Mac との直結)、UEFI での Ventoy からの起動、arm64。

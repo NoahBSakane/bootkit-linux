@@ -13,7 +13,7 @@ sed 's|/usr/share/debconf/confmodule|./confmodule|; s|/sys/|sys/|g;
      s|byid_dir=/dev/disk/by-id|byid_dir=dev/disk/by-id|;
      s|/usr/lib/bootkit/usb-files|usb-files|;
      s|/run/|run/|g; s|/cdrom/|cdrom/|g; s|/etc/mdadm|mdadm|g' \
-    "$installer/usr/lib/bootkit/matapad-preseed" > preseed
+    "$installer/usr/lib/bootkit/machine-preseed" > preseed
 cat > "$WORK/confmodule" <<'STUB'
 db_set() { printf 'set %s\n' "$*" >> "$WORK/calls"; }
 db_fset() { printf 'seen %s\n' "$*" >> "$WORK/calls"; }
@@ -76,12 +76,12 @@ export GUARD PATH
 mkdir -p "$WORK/usb"
 : > "$WORK/calls"
 # 設定が無ければ何も決めず、標準出力(debconf)にも書かない。
-[ -z "$(sh "$WORK/preseed" 2>/dev/null)" ]
+[ -z "$(sh "$WORK/preseed" matapad 2>/dev/null)" ]
 [ ! -s "$WORK/calls" ]
 [ ! -e "$WORK/run/bootkit-matapad-disks" ]
 # 設定があるのに読めなければ、何も消さずに電源を切る。
 touch "$WORK/usb/unreadable"
-if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+if sh "$WORK/preseed" matapad 2>/dev/null; then exit 1; fi
 grep -Fx poweroff "$WORK/calls"
 rm "$WORK/usb/unreadable"
 [ ! -e "$WORK/run/bootkit-matapad-disks" ]
@@ -89,8 +89,8 @@ rm "$WORK/usb/unreadable"
 # 導入中は網を使わないので設定しない。導入先の網は NetworkManager に任せる。
 grep -Fx 'd-i netcfg/enable boolean false' "$installer/preseed-matapad.cfg"
 grep -Fx 'd-i netcfg/target_network_config select loopback' "$installer/preseed-matapad.cfg"
-[ -x "$installer/usr/lib/finish-install.d/08bootkit-matapad" ]
-grep -Fx 'd-i preseed/early_command string /usr/lib/bootkit/matapad-preseed' "$installer/preseed-matapad.cfg"
+[ -x "$installer/usr/lib/finish-install.d/08bootkit-machine" ]
+grep -Fx 'd-i preseed/early_command string /usr/lib/bootkit/machine-preseed matapad' "$installer/preseed-matapad.cfg"
 # ホスト名は導入中に聞かず、DHCP の名前より優先して mataPad にする。
 grep -Fx 'd-i netcfg/get_hostname string mataPad' "$installer/preseed-matapad.cfg"
 grep -Fx 'd-i netcfg/get_domain string' "$installer/preseed-matapad.cfg"
@@ -99,11 +99,11 @@ grep -Fx 'd-i netcfg/domain string' "$installer/preseed-matapad.cfg"
 expect='sda:30:40:Fixture A,nvme0n1:40:50:Fixture B,sdc:50:60:Fixture C'
 # shellcheck disable=SC2016
 printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$expect" > "$WORK/usb/bootkit-matapad.conf"
-sh "$WORK/preseed"
+sh "$WORK/preseed" matapad
 [ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$expect" ]
 grep -Fx 'set passwd/username fixture' "$WORK/calls"
 grep -Fx 'seen passwd/user-password-crypted seen true' "$WORK/calls"
-grep -Fx 'set partman/early_command /usr/lib/bootkit/matapad-preseed partition' "$WORK/calls"
+grep -Fx 'set partman/early_command /usr/lib/bootkit/machine-preseed matapad partition' "$WORK/calls"
 grep -Fx 'set debconf/priority critical' "$WORK/calls"
 for drive in 'sda:35:Fixture A' 'nvme0n1:45:Fixture B' 'sdc:55:Fixture C'; do
     name=${drive%%:*}
@@ -120,7 +120,7 @@ for name in sda nvme0n1 sdc; do
 done
 # 消してよいと書いていない conf は、空のディスクだけを通す。SMART は読めない(smartctl を用意しない)ので見ない。
 : > "$WORK/calls"
-sh "$WORK/preseed" partition
+sh "$WORK/preseed" matapad partition
 cat > "$WORK/expected" <<EOF_EXPECTED
 guard $expect --need-empty
 recipe
@@ -139,7 +139,7 @@ grep -F 'method{ keep }' "$media/preseed-matapad-raid1.cfg"
 # 中身のあるディスクは、wipe=yes がなければ断って電源を切る。
 printf 'x' | dd of="$WORK/dev/nvme0n1" bs=1 seek=510 conv=notrunc 2>/dev/null
 : > "$WORK/calls"
-if sh "$WORK/preseed" partition 2>/dev/null; then exit 1; fi
+if sh "$WORK/preseed" matapad partition 2>/dev/null; then exit 1; fi
 grep -Fx poweroff "$WORK/calls"
 if grep -q '^recipe' "$WORK/calls"; then exit 1; fi
 # 順番は自由、型番は省略可、CRLF・空行・注釈は読み飛ばす。wipe=yes なら中身があっても通る。
@@ -147,12 +147,12 @@ noted='sda:30:40,nvme0n1:40:50:Other model,sdc:50:60'
 # shellcheck disable=SC2016
 printf '# mataPad\r\nwipe=yes\r\n\r\ndisks=%s\r\nusername=fixture\r\npassword_hash=$6$salt$%086d\r\n' "$noted" 0 > "$WORK/usb/bootkit-matapad.conf"
 : > "$WORK/calls"
-sh "$WORK/preseed"
+sh "$WORK/preseed" matapad
 [ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$noted" ]
 [ "$(cat "$WORK/run/bootkit-matapad-disks-wipe")" = yes ]
 [ "$(cat "$WORK/run/bootkit-matapad-disks-mode")" = full ]
 : > "$WORK/calls"
-sh "$WORK/preseed" partition
+sh "$WORK/preseed" matapad partition
 grep -Fx "guard $noted " "$WORK/calls"
 grep -Fx recipe "$WORK/calls"
 # 同じ名前の重複・知らない名前・値の誤りは断る。
@@ -160,7 +160,7 @@ for bad in 'username=other' 'colour=red' 'wipe=maybe' 'mode=partial'; do
     # shellcheck disable=SC2016
     printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n%s\n' 0 "$noted" "$bad" > "$WORK/usb/bootkit-matapad.conf"
     : > "$WORK/calls"
-    if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+    if sh "$WORK/preseed" matapad 2>/dev/null; then exit 1; fi
     grep -Fx poweroff "$WORK/calls"
 done
 # OS だけの入れ直し: mataPad の区画を持つディスクで、2 番目の区画の RAID 1 だけを作り直す。
@@ -176,10 +176,10 @@ done
 mkdir -p "$WORK/sys/block/md0/md" "$WORK/sys/block/md0/slaves/sda2" "$WORK/sys/block/md1/md" "$WORK/sys/block/md1/slaves/sda3"
 # shellcheck disable=SC2016
 printf 'mode=os-only\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$expect" > "$WORK/usb/bootkit-matapad.conf"
-sh "$WORK/preseed"
+sh "$WORK/preseed" matapad
 [ "$(cat "$WORK/run/bootkit-matapad-disks-mode")" = os-only ]
 : > "$WORK/calls"
-sh "$WORK/preseed" partition
+sh "$WORK/preseed" matapad partition
 cat > "$WORK/expected" <<EOF_EXPECTED
 guard $expect --os-layout --smart-warn-only
 mdadm --stop /dev/md0
@@ -247,10 +247,10 @@ ln -s ../../nvme0n1 "$WORK/dev/disk/by-id/nvme-FIXTURE_B"
 byid_expect='by-id/ata-FIXTURE_A:30:40:Fixture A,serial=FIXTURESERIALB:40:50:Fixture B,sdc:50:60:Fixture C'
 # shellcheck disable=SC2016
 printf 'wipe=yes\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$byid_expect" > "$WORK/usb/bootkit-matapad.conf"
-sh "$WORK/preseed"
+sh "$WORK/preseed" matapad
 [ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$expect" ]
 : > "$WORK/calls"
-sh "$WORK/preseed" partition
+sh "$WORK/preseed" matapad partition
 grep -Fx "guard $expect " "$WORK/calls"
 grep -Fx recipe "$WORK/calls"
 grep -Fx 'set partman-auto/disk /dev/sda /dev/nvme0n1 /dev/sdc' "$WORK/calls"
@@ -258,10 +258,10 @@ grep -Fx 'set partman-auto/disk /dev/sda /dev/nvme0n1 /dev/sdc' "$WORK/calls"
 full_expect='/dev/disk/by-id/ata-FIXTURE_A:30:40:Fixture A,nvme0n1:40:50:Fixture B,serial=FIXTURESERIALC:50:60:Fixture C'
 # shellcheck disable=SC2016
 printf 'wipe=yes\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$full_expect" > "$WORK/usb/bootkit-matapad.conf"
-sh "$WORK/preseed"
+sh "$WORK/preseed" matapad
 [ "$(cat "$WORK/run/bootkit-matapad-disks")" = "$expect" ]
 : > "$WORK/calls"
-sh "$WORK/preseed" partition
+sh "$WORK/preseed" matapad partition
 grep -Fx "guard $expect " "$WORK/calls"
 grep -Fx recipe "$WORK/calls"
 # 同じシリアルが 2 台に当たる場合は止まる。
@@ -270,7 +270,7 @@ printf 'DUPLICATESERIAL\n' > "$WORK/sys/block/nvme0n1/device/serial"
 # shellcheck disable=SC2016
 printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 'serial=DUPLICATESERIAL:30:40,nvme0n1:40:50,sdc:50:60' > "$WORK/usb/bootkit-matapad.conf"
 : > "$WORK/calls"
-if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+if sh "$WORK/preseed" matapad 2>/dev/null; then exit 1; fi
 grep -Fx poweroff "$WORK/calls"
 # 解決できない・2 つの項目が同じディスクになる・区画を指す by-id は止まる。
 ln -s ../../sda1 "$WORK/dev/disk/by-id/ata-FIXTURE_A_LINKPART"
@@ -285,7 +285,7 @@ for bad_disks in \
     # shellcheck disable=SC2016
     printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 "$bad_disks" > "$WORK/usb/bootkit-matapad.conf"
     : > "$WORK/calls"
-    if sh "$WORK/preseed" 2>/dev/null; then exit 1; fi
+    if sh "$WORK/preseed" matapad 2>/dev/null; then exit 1; fi
     grep -Fx poweroff "$WORK/calls"
 done
 rm -rf "$WORK/sys/block/sda1"
@@ -298,10 +298,10 @@ ln -s ../devices/usb1/fixture/sdz "$WORK/sys/block/sdz"
 ln -s ../../sdz "$WORK/dev/disk/by-id/ata-USB_FIXTURE"
 # shellcheck disable=SC2016
 printf 'wipe=yes\nusername=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 'by-id/ata-FIXTURE_A:30:40,nvme0n1:40:50,by-id/ata-USB_FIXTURE:50:60' > "$WORK/usb/bootkit-matapad.conf"
-sh "$WORK/preseed"
+sh "$WORK/preseed" matapad
 [ "$(cat "$WORK/run/bootkit-matapad-disks")" = 'sda:30:40,nvme0n1:40:50,sdz:50:60' ]
 : > "$WORK/calls"
-if sh "$WORK/preseed" partition 2>/dev/null; then exit 1; fi
+if sh "$WORK/preseed" matapad partition 2>/dev/null; then exit 1; fi
 grep -Fx poweroff "$WORK/calls"
 if grep -q '^recipe' "$WORK/calls"; then exit 1; fi
 printf '%s\n' 'PASS: USB credentials, disk guard, empty/wipe/os-only modes, three RAID members, boot devices and recipe'

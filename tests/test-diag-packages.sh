@@ -78,8 +78,12 @@ for arch in ('amd64', 'arm64'):
     require(set('e2fsprogs util-linux mdadm btrfs-progs smartmontools systemd-timesyncd'.split()) <= base,
             '保管機が要る物が基本層に無い')
     require(not (base & set(storage)), '基本層と storage 層の指定が重複')
+    dynamata = packages(root / 'config/layer-packages/dynamata.list')
+    require(sorted(dynamata) == sorted('cockpit cockpit-system curl python3 unattended-upgrades avahi-daemon '
+                                       'libnss-mdns'.split()), 'Dynamata の層の一覧が不正')
+    require(not (base & set(dynamata)), '基本層と Dynamata の層の指定が重複')
     require(packages(root / 'config/layer-packages/live.list') == ['avahi-daemon'], 'Live 専用の層の一覧が不正')
-    require('firefox-esr' not in base | set(names) | set(storage), '導入先に入る層に Firefox が混入')
+    require('firefox-esr' not in base | set(names) | set(storage) | set(dynamata), '導入先に入る層に Firefox が混入')
     require(not list(lists.glob('storage.list*')), 'live-build の一覧に storage が混入')
     # GUI → CLI の切り替え後にも混入しないことを確認する。
     for flavor in ('lxqt', 'icewm', 'cli'):

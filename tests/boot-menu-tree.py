@@ -59,7 +59,7 @@ def check(tree):
                             'Hardware survey: ThinkPad Edge 14 (0578), auto']
     assert [node[0] for node in tree[3][1]] == [
         'Start installer (icewm)', 'Start installer (lxqt)',
-        'Start installer (cli)', 'mataPad (RAID 1)']
+        'Start installer (cli)', 'mataPad (RAID 1)', 'Dynamata (single disk)']
     for node in tree:
         assert node[0].isascii()
 
@@ -79,14 +79,13 @@ for kind in ('text', 'gui'):
     sys_start = installer.split('menu begin install\n')[0]
     kernel = 'DI' if kind == 'text' else 'GI'
     args = 'vga=788 @APPEND_INSTALL@ bootkit.flavor='
-    flavors = ['icewm', 'lxqt', 'cli', 'matapad']
-    expected_args = [args + f + ' --- quiet' for f in flavors]
-    expected_args[-1] = 'vga=788 @APPEND_INSTALL@ auto=true ' \
-        'bootkit.flavor=matapad preseed/file=/cdrom/preseed-matapad.cfg --- quiet'
+    expected_args = [args + f + ' --- quiet' for f in ('icewm', 'lxqt', 'cli')]
+    expected_args += ['vga=788 @APPEND_INSTALL@ auto=true '
+        f'bootkit.flavor={m} preseed/file=/cdrom/preseed-{m}.cfg --- quiet' for m in ('matapad', 'dynamata')]
     assert re.findall(r'^\s*linux\s+@KERNEL_' + kernel + r'@ (.+)$', start, re.M) == expected_args
     assert re.findall(r'^\s*append (.+)$', sys_start, re.M) == expected_args
-    assert re.findall(r'^\s*linux (.+)$', sys_start, re.M) == [f'@KERNEL_{kernel}@'] * 4
+    assert re.findall(r'^\s*linux (.+)$', sys_start, re.M) == [f'@KERNEL_{kernel}@'] * 5
     for text in (start, sys_start):
-        assert re.findall(r'^\s*initrd\s+(.+)$', text, re.M) == [f'@INITRD_{kernel}@'] * 4
+        assert re.findall(r'^\s*initrd\s+(.+)$', text, re.M) == [f'@INITRD_{kernel}@'] * 5
         assert text.isascii()
 print('PASS: six root items, installer submenu order and exact boot arguments')

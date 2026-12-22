@@ -4,3 +4,21 @@ cockpit-system
 restic
 cryptsetup
 curl
+
+# 保管機を網なしで仕上げるための Debian の公式パッケージ。導入後の束が apt を使わずに済むよう、ISO から一緒に入れる。
+# (e2fsprogs・util-linux・mdadm・btrfs-progs・smartmontools・systemd-timesyncd は基本層にある)
+samba
+mergerfs
+xfsprogs
+attr
+hdparm
+lm-sensors
+fio
+time
+python3
+gpg
+gpgv
+unattended-upgrades
+
+# LAN ケーブルの直結でも mataPad.local の名前で SSH に入れるようにする。
+avahi-daemon

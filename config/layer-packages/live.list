@@ -1,0 +1,3 @@
+# Live だけに重ねる層(10-*-live)のパッケージ。導入先には写さない。
+# LAN ケーブルの直結でも bootkit.local の名前で SSH に入れるようにする。
+avahi-daemon

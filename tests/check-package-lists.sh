@@ -75,12 +75,12 @@ chmod +x "$WORK/bin/lb"
 # auto/config が元の作業ツリーの生成物を消さないよう、コピーで実行する。
 cp -R "$HERE/auto" "$HERE/config" "$WORK/build/"
 failed=0
-for flavor in cli diag lxqt icewm storage; do
+for flavor in cli diag lxqt icewm storage live; do
     for arch in amd64 arm64; do
         (
             cd "$WORK/build"
             PATH="$WORK/bin:$PATH" ARCH=$arch sh auto/config
-            if [ "$flavor" != storage ]; then
+            if [ "$flavor" != storage ] && [ "$flavor" != live ]; then
                 sh auto/flavor "$flavor" . "$arch"
             fi
         ) > "$WORK/auto-config.log" 2>&1 || {
@@ -91,7 +91,7 @@ for flavor in cli diag lxqt icewm storage; do
         set -- "$lists/base.list.chroot"
         case "$flavor" in
             diag) set -- "$@" "$WORK/build/diag.packages" ;;
-            storage) set -- "$@" "$WORK/build/config/layer-packages/storage.list" ;;
+            storage|live) set -- "$@" "$WORK/build/config/layer-packages/$flavor.list" ;;
             icewm|lxqt) set -- "$@" "$lists/$flavor.list.chroot" ;;
         esac
         if awk -v arch="$arch" -v flavor="$flavor" '

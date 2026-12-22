@@ -69,9 +69,17 @@ for arch in ('amd64', 'arm64'):
     expected = {'grub-pc-bin', 'grub-efi-amd64-bin', 'memtest86+'} if arch == 'amd64' else {'grub-efi-arm64-bin'}
     boot_tools = {'grub-pc-bin', 'grub-efi-amd64-bin', 'grub-efi-arm64-bin', 'memtest86+'}
     require(set(names) & boot_tools == expected, f'{arch} の修復ツールが不正')
-    require(packages(root / 'config/layer-packages/storage.list') ==
-            ['cockpit', 'cockpit-storaged', 'cockpit-system', 'restic', 'cryptsetup', 'curl'],
+    storage = packages(root / 'config/layer-packages/storage.list')
+    require(storage[:6] == ['cockpit', 'cockpit-storaged', 'cockpit-system', 'restic', 'cryptsetup', 'curl'] and
+            sorted(storage[6:]) == sorted('samba mergerfs xfsprogs attr hdparm lm-sensors fio time python3 gpg gpgv '
+                                          'unattended-upgrades avahi-daemon'.split()),
             'storage 層の一覧が不正')
+    # 導入後の束が apt を使わずに済むよう、保管機が要る物は基本層か storage 層のどちらか一方にある。
+    require(set('e2fsprogs util-linux mdadm btrfs-progs smartmontools systemd-timesyncd'.split()) <= base,
+            '保管機が要る物が基本層に無い')
+    require(not (base & set(storage)), '基本層と storage 層の指定が重複')
+    require(packages(root / 'config/layer-packages/live.list') == ['avahi-daemon'], 'Live 専用の層の一覧が不正')
+    require('firefox-esr' not in base | set(names) | set(storage), '導入先に入る層に Firefox が混入')
     require(not list(lists.glob('storage.list*')), 'live-build の一覧に storage が混入')
     # GUI → CLI の切り替え後にも混入しないことを確認する。
     for flavor in ('lxqt', 'icewm', 'cli'):

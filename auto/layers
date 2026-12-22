@@ -123,8 +123,8 @@ build_layer() {
     printf '#!/bin/sh\nexit 101\n' > "$merged/usr/sbin/policy-rc.d"
     chmod +x "$merged/usr/sbin/policy-rc.d"
 
-    if [ "$layer" = storage ]; then
-        list=config/layer-packages/storage.list
+    if [ "$layer" = storage ] || [ "$layer" = live ]; then
+        list=config/layer-packages/$layer.list
         options=(--no-install-recommends)
     else
         sh auto/flavor "$layer" "$dir" "$arch"
@@ -136,18 +136,30 @@ build_layer() {
             10-icewm-matapad) options+=(modemmanager-) ;;
         esac
     fi
-    mapfile -t packages < "$list"
+    mapfile -t packages < <(sed 's/#.*//' "$list" | awk 'NF { print $1 }')
+    # Firefox は GUI の Live だけ。LXQt の層には task から入っている。
+    case "$name" in 10-icewm-live|10-lxqt-live) packages+=(firefox-esr) ;; esac
     chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive apt-get update
     chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
         apt-get install -y --no-remove "${options[@]}" "${packages[@]}"
-    if [ "$layer" != storage ]; then
-        cp -a "$dir/config/includes.chroot/." "$merged/"
-    fi
+    case "$layer" in
+        storage|live)
+            # DHCP の無い直結でも有線の口に住所を持たせる(Live と mataPad)。
+            cp -R config/direct-link/. "$merged/"
+            ;;
+        *) cp -a "$dir/config/includes.chroot/." "$merged/" ;;
+    esac
     # Keep the ordinary GUI package selection and its existing ModemManager policy.
     case "$name" in
         10-icewm|10-lxqt) chroot "$merged" /usr/bin/env "${apt_env[@]}" apt-get purge -y modemmanager ;;
     esac
     case "$layer" in
+        live)
+            # Live の名前は bootkit.local にする(ホスト名の debian は、ほかの機械とかぶりやすい)。
+            avahi=$merged/etc/avahi/avahi-daemon.conf
+            [ "$(grep -c '^#host-name=' "$avahi")" = 1 ]
+            sed -i 's/^#host-name=.*/host-name=bootkit/' "$avahi"
+            ;;
         diag)
             chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive /bin/sh \
                 < "$dir/config/hooks/live/0400-forky-clonezilla.hook.chroot"
@@ -246,6 +258,21 @@ check_view() {
         test ! -e "$merged/usr/lib/cockpit/cockpit-ws"
     fi
 }
+# Live だけの部品が導入先に入らず、Live と mataPad には直結用の部品があることを確かめる。
+check_parts() {
+    local kind=$1 flavor=$2 avahi=no firefox=no
+    if [ "$kind" = live ] || [ "$flavor" = matapad ]; then avahi=yes; fi
+    # LXQt の導入先の Firefox は Debian の task-lxqt-desktop が入れる物。
+    case "$kind:$flavor" in live:icewm|*:lxqt) firefox=yes ;; esac
+    check_part "$avahi" "$merged/usr/sbin/avahi-daemon"
+    check_part "$avahi" "$merged/etc/NetworkManager/conf.d/bootkit-direct-link.conf"
+    check_part "$firefox" "$merged/usr/bin/firefox-esr"
+}
+check_part() {
+    local found=no
+    if [ -e "$2" ]; then found=yes; fi
+    [ "$found" = "$1" ] || { echo "Unexpected state ($found, wanted $1): $2" >&2; return 1; }
+}
 check_live() {
     local flavor=$1 dir=$scratch/live-$1 merged lower top
     local -a stack
@@ -255,6 +282,7 @@ check_live() {
     top=${stack[${#stack[@]}-1]}
     mount_upper
     check_view "$flavor" "${top%.squashfs}"
+    check_parts live "$flavor"
     unmount_to 1
     rm -rf "$dir"
     echo "PASS: Live $flavor package state"
@@ -288,6 +316,7 @@ check_install() {
         fi
     done
     check_view "${flavor:-cli}" "$expected"
+    check_parts install "${flavor:-cli}"
     unmount_to 1
     rm -rf "$dir"
     echo "PASS: installer ${flavor:-default} package state"
@@ -306,12 +335,16 @@ case "$action" in
         build_layer lxqt 10-lxqt 10-diag.squashfs
         build_layer icewm 10-icewm-matapad
         build_layer storage 10-storage 10-icewm-matapad.squashfs
+        build_layer live 10-cli-live 10-diag.squashfs
+        build_layer live 10-icewm-live 10-diag.squashfs 10-icewm.squashfs
+        build_layer live 10-lxqt-live 10-diag.squashfs 10-lxqt.squashfs
         sh auto/modules generate "$images"
         ;;
     check)
         images=$live
         sh auto/modules check "$images"
-        for image in 10-diag 10-icewm 10-lxqt 10-icewm-matapad 10-storage; do
+        for image in 10-diag 10-icewm 10-lxqt 10-icewm-matapad 10-storage \
+            10-cli-live 10-icewm-live 10-lxqt-live; do
             mkdir "$scratch/image"
             mount_at "$scratch/image" -t squashfs -o loop,ro "$images/$image.squashfs"
             sh auto/assert-additive "$scratch/image"

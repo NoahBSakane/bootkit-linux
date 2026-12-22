@@ -1,0 +1,52 @@
+#!/bin/sh
+# mataPad の導入先に、USB に置いた物を写す。どちらも無ければ何もしない。失敗しても導入は止めない。
+#   bootkit-authorized_keys: 導入時に作った利用者が鍵で SSH に入れるようにする。
+#   bootkit-post-install.tar.gz(導入後の束): 導入先の初回起動に 1 回だけ走らせる(/usr/lib/bootkit/post-bundle)。
+# 探し方は usb-files を参照。/cdrom を外す 15cdrom-detect より前に動く。
+set -uf
+cmdline=${BOOTKIT_CMDLINE:-/proc/cmdline}
+target=${BOOTKIT_TARGET:-/target}
+lib=${BOOTKIT_LIB:-/usr/lib/bootkit}
+confmodule=${BOOTKIT_CONFMODULE:-/usr/share/debconf/confmodule}
+flavor=
+# shellcheck disable=SC2013
+for arg in $(cat "$cmdline"); do
+    case "$arg" in bootkit.flavor=*) flavor=${arg#bootkit.flavor=} ;; esac
+done
+[ "$flavor" = matapad ] || exit 0
+set +u
+# shellcheck source=/dev/null
+. "$confmodule"
+set -u
+# 標準出力は debconf が使うので、記録はすべて標準エラー出力(syslog)に出す。
+warn() { printf 'bootkit: WARNING: %s\n' "$*" >&2; }
+
+if db_get passwd/username && [ -n "$RET" ]; then
+    status=0
+    "$lib/usb-keys" --wait 10 "$target" "$RET" >&2 || status=$?
+    case "$status" in
+        0|1) ;;
+        *) warn 'the SSH keys on USB were not installed' ;;
+    esac
+fi
+
+bundle=$target/opt/bootkit-post-bundle
+log=$target/var/log/bootkit-post-bundle.log
+place=$("$lib/usb-files" bootkit-post-install.tar.gz) || exit 0
+printf 'bootkit: post-install bundle found on %s\n' "$place" >&2
+(umask 077 && : >> "$log") || :
+if (umask 077 && mkdir -p "$bundle") &&
+    "$lib/usb-files" bootkit-post-install.tar.gz "$bundle/bundle.tar.gz" >&2 &&
+    mkdir -p "$target/usr/lib/bootkit" "$target/etc/systemd/system/multi-user.target.wants" &&
+    cp "$lib/post-bundle" "$target/usr/lib/bootkit/post-bundle" &&
+    chmod 0755 "$target/usr/lib/bootkit/post-bundle" &&
+    cp "$lib/bootkit-post-bundle.service" "$target/etc/systemd/system/bootkit-post-bundle.service" &&
+    chmod 0644 "$target/etc/systemd/system/bootkit-post-bundle.service" &&
+    ln -sf ../bootkit-post-bundle.service "$target/etc/systemd/system/multi-user.target.wants/bootkit-post-bundle.service"; then
+    printf '%s installer: copied the bundle from %s; it runs at the first boot\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$place" >> "$log"
+else
+    warn 'could not copy the post-install bundle to the target; it will not run'
+    printf '%s installer: could not copy the bundle from %s; it will not run\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$place" >> "$log"
+    rm -f "$target/etc/systemd/system/multi-user.target.wants/bootkit-post-bundle.service"
+fi
+exit 0

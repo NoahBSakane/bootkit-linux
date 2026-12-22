@@ -1,0 +1,29 @@
+#!/bin/sh
+# 導入後の束を 1 回だけ走らせる。導入先の初回起動に bootkit-post-bundle.service が root で呼ぶ。
+# 束(bundle.tar.gz)を work/ へ展開し、その直下の run.sh を work/ で走らせる。中身は決め打ちしない。
+# 出力と終了コードは /var/log/bootkit-post-bundle.log に残す。失敗しても起動は続き、やり直さない。
+set -u
+umask 022
+dir=${BOOTKIT_BUNDLE_DIR:-/opt/bootkit-post-bundle}
+log=${BOOTKIT_BUNDLE_LOG:-/var/log/bootkit-post-bundle.log}
+exec >> "$log" 2>&1
+say() { printf '%s bootkit-post-bundle: %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$*"; }
+# 走らせる前に印を置く。途中で電源が切れても、次の起動で二重に走らない。
+if [ -e "$dir/ran" ]; then say 'already ran; nothing to do'; exit 0; fi
+: > "$dir/ran" || { say "cannot write $dir/ran; not running"; exit 1; }
+fail() {
+    say "FAILED: $1"
+    printf '%s\n' "$1" > "$dir/result"
+    exit 1
+}
+mkdir -p "$dir/work" || fail 'cannot create the work directory'
+tar -xzf "$dir/bundle.tar.gz" -C "$dir/work" || fail 'cannot unpack bundle.tar.gz'
+cd "$dir/work" || fail 'cannot enter the work directory'
+[ -f run.sh ] || fail 'the bundle has no run.sh at its top level'
+chmod +x run.sh
+say 'run.sh started'
+status=0
+./run.sh || status=$?
+[ "$status" -eq 0 ] || fail "run.sh exited with $status"
+say 'run.sh finished (exit 0)'
+echo ok > "$dir/result"

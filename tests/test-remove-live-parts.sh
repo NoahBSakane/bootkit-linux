@@ -135,7 +135,7 @@ PATH=$WORK/bin:$PATH
 BOOTKIT_TARGET=$WORK/root
 BOOTKIT_REMOVE_LIVE_PARTS=$remove
 export CALLS PATH BOOTKIT_TARGET BOOTKIT_REMOVE_LIVE_PARTS
-for case in calamares plain in-target-fail remove-fail; do
+for case in calamares live-tools plain in-target-fail remove-fail; do
     make_root "$WORK/root"
     : > "$CALLS"
     unset IN_TARGET_FAIL
@@ -145,6 +145,10 @@ for case in calamares plain in-target-fail remove-fail; do
             mkdir -p "$WORK/root/var/lib/dpkg/info"
             : > "$WORK/root/var/lib/dpkg/info/calamares.list"
             ;;
+        live-tools)
+            mkdir -p "$WORK/root/var/lib/dpkg/info"
+            : > "$WORK/root/var/lib/dpkg/info/live-tools.list"
+            ;;
     esac
     [ "$case" != in-target-fail ] || IN_TARGET_FAIL=1
     [ "$case" != remove-fail ] || BOOTKIT_REMOVE_LIVE_PARTS=false
@@ -153,6 +157,9 @@ for case in calamares plain in-target-fail remove-fail; do
     case "$case" in
         calamares|in-target-fail)
             [ "$(cat "$CALLS")" = 'apt-get --yes purge calamares calamares-settings-debian' ] || fail "$case: Calamares を purge しなかった"
+            ;;
+        live-tools)
+            [ "$(cat "$CALLS")" = 'apt-get --yes purge live-tools' ] || fail "$case: live-tools を purge しなかった"
             ;;
         *) [ ! -s "$CALLS" ] || fail "$case: Calamares がないのに in-target を呼んだ" ;;
     esac

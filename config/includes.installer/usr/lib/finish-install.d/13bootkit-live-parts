@@ -10,6 +10,13 @@ if [ -f "$target/var/lib/dpkg/info/calamares.list" ]; then
         echo 'bootkit: WARNING: could not purge calamares from the target' >&2
     fi
 fi
+# 14remove-live-packages は live-tools を消さない。残すと update-initramfs を Live 用の台本に差し替えたままになる
+# (Calamares の導入先では Debian の削除一覧が消す)。
+if [ -f "$target/var/lib/dpkg/info/live-tools.list" ]; then
+    if ! in-target apt-get --yes purge live-tools; then
+        echo 'bootkit: WARNING: could not purge live-tools from the target' >&2
+    fi
+fi
 if ! "$remove" "$target"; then
     echo 'bootkit: WARNING: could not remove every Live-only part from the target' >&2
 fi

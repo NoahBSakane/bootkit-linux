@@ -143,10 +143,12 @@ case "$flavor" in
     icewm|lxqt)
         if apply_layer diag; then apply_layer "$flavor" || :; fi
         ;;
-    matapad)
-        applied=${BOOTKIT_LAYER_STAMP:-/run/bootkit-matapad-layers}
+    matapad|dynamata)
+        applied=${BOOTKIT_LAYER_STAMP:-/run/bootkit-machine-layers}
         rm -f "$applied" || exit 1
-        apply_layer icewm-matapad && apply_layer storage || exit 1
+        top=storage
+        [ "$flavor" = matapad ] || top=$flavor
+        apply_layer icewm-matapad && apply_layer "$top" || exit 1
         # user-setup copies the skeleton after this hook.
         profile=$target/etc/skel/.bash_profile
         profile_contents=$(sed '/exec startx/d' "$profile") || exit 1

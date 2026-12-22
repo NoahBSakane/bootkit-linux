@@ -1,5 +1,5 @@
 #!/bin/sh
-# mataPad の OS だけの入れ直し(matapad-preseed の mode=os-only)。early_command が作り直した RAID 1 だけを
+# mataPad の OS だけの入れ直し(machine-preseed の mode=os-only)。early_command が作り直した RAID 1 だけを
 # ext4 の / としてフォーマットし、ほかの区画(データの RAID や受け入れ用の区画)には触れない。
 # 自動分割(10initial_auto)は飛ばし、そのまま区画の一覧で「終了」させる。
 marker="/var/lib/partman/bootkit-os-only"

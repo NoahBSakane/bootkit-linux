@@ -1,0 +1,10 @@
+# Dynamata の導入先に、基本層と IceWM の層の上へ入れる物。役目に合わせた物は、導入後の束か apt で足す。
+cockpit
+cockpit-system
+curl
+python3
+unattended-upgrades
+
+# LAN ケーブルの直結でも Dynamata.local の名前で SSH に入れ、Dynamata からも mataPad.local などの名前を引けるようにする。
+avahi-daemon
+libnss-mdns

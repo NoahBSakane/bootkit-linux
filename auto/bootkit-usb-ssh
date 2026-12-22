@@ -28,7 +28,8 @@ log 'SSH is opening (public keys only)'
 "$lib/usb-keys" --wait 120 / "$user"
 status=$?
 # 導入の設定と束も読めるかを、場所だけ記録する(中身は出さない)。
-for name in bootkit-matapad.conf bootkit-post-install.tar.gz; do
+for name in bootkit-matapad.conf bootkit-post-install.tar.gz \
+    bootkit-dynamata.conf bootkit-dynamata-post-install.tar.gz; do
     if place=$("$lib/usb-files" "$name" 2>/dev/null); then log "readable: $place"; fi
 done
 case "$status" in

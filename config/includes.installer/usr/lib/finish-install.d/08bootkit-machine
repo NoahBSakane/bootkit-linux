@@ -5,14 +5,14 @@ flavor=
 for arg in $(cat /proc/cmdline); do
     case "$arg" in bootkit.flavor=*) flavor=${arg#bootkit.flavor=} ;; esac
 done
-[ "$flavor" = matapad ] || exit 0
+case "$flavor" in matapad|dynamata) ;; *) exit 0 ;; esac
 
 # finish-install interprets exit 10 as returning to its menu.
 trap '[ "$?" -eq 0 ] || exit 10' EXIT
 # shellcheck source=/dev/null
 . /usr/share/debconf/confmodule
 
-if [ ! -f /run/bootkit-matapad-layers ]; then
+if [ ! -f /run/bootkit-machine-layers ]; then
     echo 'bootkit: installer layers did not finish copying' >&2
     exit 1
 fi
@@ -34,7 +34,7 @@ for account in user live; do
 done
 
 # 導入先の mdadm.conf に RAID の ARRAY 行を書く。書けなくても起動時に組まれるので、導入は止めない。
-if ! /usr/lib/bootkit/mdadm-arrays /target; then
+if [ "$flavor" = matapad ] && ! /usr/lib/bootkit/mdadm-arrays /target; then
     echo 'bootkit: WARNING: could not write ARRAY lines to mdadm.conf' >&2
 fi
 

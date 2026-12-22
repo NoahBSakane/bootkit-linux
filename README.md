@@ -22,6 +22,10 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 
 amd64 と arm64 の `Start installer` に `mataPad (RAID 1)` がある。基本層に mataPad 用の IceWM 層と Cockpit を含む storage 層を重ね、SSH を有効にする。BIOS 起動では USB 上の設定ファイルを使って 3 台の RAID 1 を無人で構成できる。保管機に要るパッケージは網なしで入り、USB に置いた「導入後の束」を最初の起動で 1 回だけ走らせる。設定ファイルが無い場合と UEFI 起動時は、インストーラーの質問に答える。[USB の設定形式と導入後の構成](docs/matapad.md)を参照。
 
+## Dynamata (single disk) の導入
+
+`Start installer` の `Dynamata (single disk)` は、dynabook B45/B の内蔵ディスク 1 台に入れる。USB の `bootkit/bootkit-dynamata.conf` があれば、UEFI でも BIOS でも無人で進む。IceWM・Cockpit・SSH を入れ、Samba などの保管機の部品は入れない。[設定形式と導入後の構成](docs/dynamata.md)を参照。
+
 ## Clonezilla・partclone の版
 
 Clonezilla と partclone は、trixie より新しい複製・復元ツールを使うため、forky から限定して入れる。Clonezilla 5.20.20・DRBL 5.11.25・partclone 0.3.56 と、追加で必要な `libntfs-3g92` だけを対象にし、それ以外は trixie のままにする。amd64 / arm64 の diag 層に入り、Live の端末から `sudo clonezilla` で使える。
@@ -112,13 +116,15 @@ Ventoy は Live の起動中、`/dev/sdX1` と `/dev/sdX2` の名前を ISO や�
 
 ### LAN ケーブルの直結
 
-DHCP サーバーの無い直結でも、Live と mataPad の導入先は有線の口に 169.254.x.x と fe80:: の住所を持ち、mDNS で名前を知らせる。どちらの機械も設定は要らない。ケーブルを挿してから数秒で、Mac の端末から次の名前で入れる。
+DHCP サーバーの無い直結でも、Live と mataPad・Dynamata の導入先は有線の口に 169.254.x.x と fe80:: の住所を持ち、mDNS で名前を知らせる。どちらの機械も設定は要らない。ケーブルを挿してから数秒で、Mac の端末から次の名前で入れる。
 
 ```sh
 # Live。ホスト鍵は起動のたびに変わるので、記録しない。
 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null user@bootkit.local
 # mataPad の導入先。利用者は bootkit-matapad.conf の username。
 ssh <利用者>@mataPad.local
+# Dynamata の導入先。利用者は bootkit-dynamata.conf の username。
+ssh <利用者>@Dynamata.local
 ```
 
 名前で引けないときは、直結した口(例: `en7`。`networksetup -listallhardwareports` で分かる)を指定して相手の住所を探す。

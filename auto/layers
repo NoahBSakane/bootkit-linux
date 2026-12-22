@@ -123,7 +123,7 @@ build_layer() {
     printf '#!/bin/sh\nexit 101\n' > "$merged/usr/sbin/policy-rc.d"
     chmod +x "$merged/usr/sbin/policy-rc.d"
 
-    if [ "$layer" = storage ] || [ "$layer" = live ]; then
+    if [ "$layer" = storage ] || [ "$layer" = dynamata ] || [ "$layer" = live ]; then
         list=config/layer-packages/$layer.list
         options=(--no-install-recommends)
     else
@@ -143,8 +143,8 @@ build_layer() {
     chroot "$merged" /usr/bin/env "${apt_env[@]}" DEBIAN_FRONTEND=noninteractive \
         apt-get install -y --no-remove "${options[@]}" "${packages[@]}"
     case "$layer" in
-        storage|live)
-            # DHCP の無い直結でも有線の口に住所を持たせる(Live と mataPad)。
+        storage|dynamata|live)
+            # DHCP の無い直結でも有線の口に住所を持たせる(Live と mataPad・Dynamata)。
             cp -R config/direct-link/. "$merged/"
             ;;
         *) cp -a "$dir/config/includes.chroot/." "$merged/" ;;
@@ -240,16 +240,22 @@ check_view() {
     diff -u "$images/$expected.packages" "$dir/actual.packages"
     for executable in icewm startlxqt; do
         case "$flavor:$executable" in
-            icewm:icewm|matapad:icewm|lxqt:startlxqt) test -x "$merged/usr/bin/$executable" ;;
+            icewm:icewm|matapad:icewm|dynamata:icewm|lxqt:startlxqt) test -x "$merged/usr/bin/$executable" ;;
             *) test ! -e "$merged/usr/bin/$executable" ;;
         esac
     done
-    if [ "$flavor" = matapad ]; then
+    if [ "$flavor" = matapad ] || [ "$flavor" = dynamata ]; then
         test -x "$merged/usr/lib/cockpit/cockpit-ws"
-        test -x "$merged/usr/bin/restic"
-        for package in nwipe chntpw dislocker clonezilla; do
+        local -a unwanted=(nwipe chntpw dislocker clonezilla)
+        if [ "$flavor" = matapad ]; then
+            test -x "$merged/usr/bin/restic"
+        else
+            # 保管機の道具は入れない(samba は自動で起動して外から接続を受ける)。
+            unwanted+=(samba restic mergerfs)
+        fi
+        for package in "${unwanted[@]}"; do
             if grep -q "^${package}[[:space:]]" "$dir/actual.packages"; then
-                echo "Unexpected diagnostic package in mataPad: $package" >&2
+                echo "Unexpected package in $flavor: $package" >&2
                 return 1
             fi
         done
@@ -258,10 +264,10 @@ check_view() {
         test ! -e "$merged/usr/lib/cockpit/cockpit-ws"
     fi
 }
-# Live だけの部品が導入先に入らず、Live と mataPad には直結用の部品があることを確かめる。
+# Live だけの部品が導入先に入らず、Live と mataPad・Dynamata には直結用の部品があることを確かめる。
 check_parts() {
     local kind=$1 flavor=$2 avahi=no firefox=no
-    if [ "$kind" = live ] || [ "$flavor" = matapad ]; then avahi=yes; fi
+    case "$kind:$flavor" in live:*|*:matapad|*:dynamata) avahi=yes ;; esac
     # LXQt の導入先の Firefox は Debian の task-lxqt-desktop が入れる物。
     case "$kind:$flavor" in live:icewm|*:lxqt) firefox=yes ;; esac
     check_part "$avahi" "$merged/usr/sbin/avahi-daemon"
@@ -302,11 +308,12 @@ check_install() {
     printf '%s\n' "${flavor:+bootkit.flavor=$flavor}" > "$dir/cmdline"
     BOOTKIT_CMDLINE="$dir/cmdline" BOOTKIT_MEDIUM="$images" BOOTKIT_TARGET="$merged" \
         BOOTKIT_TMPDIR="$dir/tmp" BOOTKIT_SYSLOG="$dir/syslog" BOOTKIT_NO_TTY=1 \
-        BOOTKIT_LAYER_STAMP="$dir/matapad-installed" \
+        BOOTKIT_LAYER_STAMP="$dir/machine-installed" \
         sh config/includes.installer/usr/lib/live-installer.d/00bootkit-layer
     case "$flavor" in
         icewm|lxqt) applied=(diag "$flavor") ;;
         matapad) applied=(icewm-matapad storage) ;;
+        dynamata) applied=(icewm-matapad dynamata) ;;
         *) applied=(diag) ;;
     esac
     for layer in "${applied[@]}"; do
@@ -335,6 +342,7 @@ case "$action" in
         build_layer lxqt 10-lxqt 10-diag.squashfs
         build_layer icewm 10-icewm-matapad
         build_layer storage 10-storage 10-icewm-matapad.squashfs
+        build_layer dynamata 10-dynamata 10-icewm-matapad.squashfs
         build_layer live 10-cli-live 10-diag.squashfs
         build_layer live 10-icewm-live 10-diag.squashfs 10-icewm.squashfs
         build_layer live 10-lxqt-live 10-diag.squashfs 10-lxqt.squashfs
@@ -343,7 +351,7 @@ case "$action" in
     check)
         images=$live
         sh auto/modules check "$images"
-        for image in 10-diag 10-icewm 10-lxqt 10-icewm-matapad 10-storage \
+        for image in 10-diag 10-icewm 10-lxqt 10-icewm-matapad 10-storage 10-dynamata \
             10-cli-live 10-icewm-live 10-lxqt-live; do
             mkdir "$scratch/image"
             mount_at "$scratch/image" -t squashfs -o loop,ro "$images/$image.squashfs"
@@ -359,6 +367,7 @@ case "$action" in
         check_install icewm 10-icewm
         check_install lxqt 10-lxqt
         check_install matapad 10-storage
+        check_install dynamata 10-dynamata
         ;;
     *) echo "Unknown layer action: $action" >&2; exit 1 ;;
 esac

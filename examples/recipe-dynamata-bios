@@ -1,0 +1,1 @@
+bootkit-single : 2 2 2 free $primary{ } $bios_boot{ } method{ biosgrub } . 8000 10000 -1 ext4 method{ format } format{ } use_filesystem{ } filesystem{ ext4 } mountpoint{ / } . 4096 4096 4096 linux-swap method{ swap } format{ } .

@@ -72,6 +72,15 @@ cmp "$WORK/usb/$name" "$target/opt/bootkit-post-bundle/bundle.tar.gz" || fail '�
     fail '初回起動で走るようになっていない'
 grep -q 'installer: copied the bundle' "$log" || fail '写した記録がない'
 [ "$(find "$log" -perm 600)" ] || fail '記録が root 以外にも見える'
+# Dynamata は自分の名前の束だけを使う。同じ USB に mataPad の束があっても走らせない。
+printf 'quiet bootkit.flavor=dynamata\n' > "$WORK/cmdline"
+run_hook
+grep -Fxq "usb-keys --wait 10 $target noah" "$WORK/calls" || fail 'Dynamata の利用者に鍵を入れない'
+[ "$(find "$target" | wc -l)" -eq 5 ] || fail 'Dynamata に mataPad の束を写した'
+printf 'dynamata\n' > "$WORK/usb/bootkit-dynamata-post-install.tar.gz"
+run_hook
+cmp "$WORK/usb/bootkit-dynamata-post-install.tar.gz" "$target/opt/bootkit-post-bundle/bundle.tar.gz" || fail 'Dynamata の束の写しが違う'
+printf 'quiet bootkit.flavor=matapad\n' > "$WORK/cmdline"
 # 写せなければ、導入先の記録に残して導入は続ける。
 : > "$WORK/copy-fails"
 run_hook

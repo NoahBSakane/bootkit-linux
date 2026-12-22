@@ -1,12 +1,23 @@
 #!/bin/sh
+# 機種ごとの無人導入。USB の bootkit-<機種>.conf を読み、利用者・ディスク・区画の質問に先に答えておく。
+#   machine-preseed 機種            最初に呼ぶ(preseed-<機種>.cfg の early_command)
+#   machine-preseed 機種 partition  区画を決める直前に呼ぶ(partman/early_command)
+# 機種は matapad(3 台の RAID 1、BIOS だけ)か dynamata(内蔵ディスク 1 台、UEFI と BIOS)。
 set -e
+machine=${1:?usage: machine-preseed MACHINE [partition]}
+case "$machine" in
+    matapad) disk_count=3 ;;
+    dynamata) disk_count=1 ;;
+    *) printf 'bootkit: unknown machine: %s\n' "$machine" >&2; exit 1 ;;
+esac
+shift
 # shellcheck source=/dev/null
 . /usr/share/debconf/confmodule
 umask 077
-state=/run/bootkit-matapad-disks
+state=/run/bootkit-$machine-disks
 
 abort() {
-    printf '%s\n' 'bootkit: automatic RAID setup refused' >&2
+    printf '%s\n' 'bootkit: automatic disk setup refused' >&2
     poweroff -f
     exit 1
 }
@@ -75,7 +86,7 @@ resolve_disk() {
 }
 
 # SMART を読む道具は installer にないので、ISO の基本層の smartctl を chroot で使う。使えなければ SMART を見ない。
-smart_root=/run/bootkit-matapad-sq
+smart_root=/run/bootkit-$machine-sq
 smart_setup() {
     mkdir -p "$smart_root" || return 1
     # installer のカーネルには、区画分けの時点で squashfs と loop の部品がない(媒体の /pool-udeb にはある)。
@@ -131,6 +142,16 @@ if [ "${1:-}" = partition ]; then
         disks=${disks:+$disks }${disk}
         members=${members:+$members#}${member}
     done
+    if [ "$machine" = dynamata ]; then
+        debconf-set-selections /cdrom/preseed-dynamata-disk.cfg
+        # 起動用の区画だけが起動方式で変わる。
+        recipe=bios
+        [ ! -d /sys/firmware/efi ] || recipe=uefi
+        seed partman-auto/expert_recipe "$(cat "/cdrom/recipe-dynamata-$recipe")"
+        seed partman-auto/disk "$disks"
+        seed grub-installer/bootdev "$disks"
+        exit 0
+    fi
     mkdir -p /etc/mdadm
     printf 'CREATE metadata=1.2\n' > /etc/mdadm/mdadm.conf
     if [ "$mode" = os-only ]; then
@@ -179,16 +200,16 @@ if [ "${1:-}" = partition ]; then
     exit 0
 fi
 
-# The unattended recipe uses BIOS GRUB embedding on GPT.
-[ ! -d /sys/firmware/efi ] || exit 0
+# The unattended RAID recipe uses BIOS GRUB embedding on GPT.
+if [ "$machine" = matapad ] && [ -d /sys/firmware/efi ]; then exit 0; fi
 udevadm settle
-work=$(mktemp -d /run/bootkit-matapad.XXXXXX)
+work=$(mktemp -d "/run/bootkit-$machine.XXXXXX")
 trap 'rm -f "${work:?}/conf"; rmdir "${work:?}"' EXIT
 # At file-preseed time the installation medium is already detected. usb-files
 # finds the settings on USB, also behind Ventoy's device mapper, and copies
 # them; the file is never sourced. stdout belongs to debconf here.
 found=0
-/usr/lib/bootkit/usb-files --wait 10 bootkit-matapad.conf "$work/conf" >&2 || found=$?
+/usr/lib/bootkit/usb-files --wait 10 "bootkit-$machine.conf" "$work/conf" >&2 || found=$?
 case "$found" in
     0) conf=$(cat "$work/conf") || abort ;;
     1) exit 0 ;;
@@ -216,6 +237,8 @@ while IFS= read -r line || [ -n "$line" ]; do
 done <<EOF_CONF
 $conf
 EOF_CONF
+# OS だけの入れ直しは、mataPad の区画の形だけを対象にしている。
+if [ "$mode" != full ] && [ "$machine" != matapad ]; then abort; fi
 case "$username" in root|user|live) abort ;; esac
 printf '%s\n' "$username" | grep -Eq '^[a-z][a-z0-9_-]{0,31}$' || abort
 # shellcheck disable=SC2016
@@ -225,7 +248,7 @@ case "$expect" in *[\*\?\[]*) abort ;; esac
 # 先頭はデバイス名か、by-id/<名前>・/dev/disk/by-id/<名前>・serial=<シリアル>。
 spec='([a-z][a-z0-9]*|by-id/[A-Za-z0-9._-]+|/dev/disk/by-id/[A-Za-z0-9._-]+|serial=[A-Za-z0-9._-]+)'
 printf '%s\n' "$expect" |
-    grep -Eq "^${spec}:[0-9]+:[0-9]+(:[^,]+)?(,${spec}:[0-9]+:[0-9]+(:[^,]+)?){2}$" || abort
+    grep -Eq "^${spec}:[0-9]+:[0-9]+(:[^,]+)?(,${spec}:[0-9]+:[0-9]+(:[^,]+)?){$((disk_count - 1))}$" || abort
 # by-id・serial は実在のディスク名へ解決してから state に書く(続きの照合・partman・grub は名前で受ける)。
 resolved=
 IFS=,
@@ -236,7 +259,7 @@ for entry do
     resolve_disk "${entry%%:*}"
     resolved=${resolved:+$resolved,}${resolved_dev}:${entry#*:}
 done
-[ "$(printf '%s\n' "$resolved" | tr ',' '\n' | cut -d: -f1 | sort -u | wc -l)" -eq 3 ] || abort
+[ "$(printf '%s\n' "$resolved" | tr ',' '\n' | cut -d: -f1 | sort -u | wc -l)" -eq "$disk_count" ] || abort
 expect=$resolved
 printf '%s\n' "$mode" > "$state-mode"
 printf '%s\n' "$wipe" > "$state-wipe"
@@ -248,4 +271,4 @@ seed passwd/make-user true
 seed passwd/user-fullname "$username"
 seed passwd/username "$username"
 seed passwd/user-password-crypted "$hash"
-seed partman/early_command '/usr/lib/bootkit/matapad-preseed partition'
+seed partman/early_command "/usr/lib/bootkit/machine-preseed $machine partition"

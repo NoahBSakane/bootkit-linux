@@ -47,6 +47,7 @@ for flavor in cli lxqt icewm; do
 done
 grep -F 'mataPad (RAID 1) は基本層に mataPad 用の IceWM 層と storage 層' "$T/notes.md" >/dev/null ||
     fail 'Notes do not describe the mataPad installer'
+grep -F 'Dynamata (single disk) は' "$T/notes.md" >/dev/null || fail 'Notes do not describe the Dynamata installer'
 if grep -F '基本層だけ' "$T/notes.md" >/dev/null; then fail 'Notes still say the installer copies only the base layer'; fi
 
 # A below-limit ISO stays whole; both required architectures remain present.

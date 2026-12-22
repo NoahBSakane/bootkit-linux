@@ -127,3 +127,20 @@ CI の amd64 ISO を、Ventoy 1.1.18 で作った USB(データ用の区画は e
 - QEMU では `systemd-ssh-generator` が AF_VSOCK の番号を読めず、起動のたびに失敗の行を出す。
 
 未実施は実機での起動(USB の相性、実際の NIC、Mac との直結)、UEFI での Ventoy からの起動、arm64。
+
+### Dynamata (single disk)
+
+CI の amd64 ISO を光学ドライブとして QEMU につなぎ、設定・鍵・束は別の USB(FAT)に置いた。導入先は、Windows 11 と同じ並びの区画と起動項目を持つ 120 GB の仮想ディスク。
+
+- `wipe=yes` の無い設定(BIOS): 導入を始めずに電源が切れ、ディスクの中身は 1 バイトも変わらなかった。
+- `wipe=yes`(UEFI、Secure Boot 有効): 質問なしで終わり、Secure Boot のまま起動した。本体の起動項目を空にしても `EFI/BOOT` から起動した。
+- `wipe=yes`(BIOS): 質問なしで終わり、起動した。
+- 導入先:
+  - ホスト名は `Dynamata`。systemd の状態は running で、失敗した unit は無い。
+  - USB の鍵で SSH に入れた。待ち受けるのは SSH・Cockpit・mDNS だけで、`Dynamata.local` を引けた。
+  - 同じ USB に mataPad の束も置いたが、走ったのは `bootkit-dynamata-post-install.tar.gz` だけ。
+- 同じ ISO の mataPad (RAID 1) も質問なしで終わり、3 台とも同期した RAID 1 で起動した。
+
+見つけて直した動作は 1 つ。Live 用の `live-tools` が d-i のどの導入先にも残り、`update-initramfs` を差し替えていた。導入時に消すようにした。
+
+未実施は dynabook の実機(無線 LAN・蓋・電池)、UEFI での Ventoy からの起動、arm64 の導入。

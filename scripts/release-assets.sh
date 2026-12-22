@@ -66,6 +66,7 @@ cat > "$notes" <<EOF
 amd64 と arm64 の ISO を1つずつ用意しています。各 ISO の起動メニューで選択し、既定は icewm です。
 Debian Installer の Start installer は、選んだフレーバー(cli・icewm・lxqt)の Live と同じ層をオフラインで導入します。
 mataPad (RAID 1) は基本層に mataPad 用の IceWM 層と storage 層(Cockpit など)を重ねて導入します。
+Dynamata (single disk) は同じ IceWM 層と dynamata 層を重ね、内蔵ディスク 1 台に導入します。
 lxqt の Live からは Calamares でも導入できます。
 
 ## ダウンロードと検証

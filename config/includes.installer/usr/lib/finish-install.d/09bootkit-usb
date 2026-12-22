@@ -1,7 +1,8 @@
 #!/bin/sh
-# mataPad の導入先に、USB に置いた物を写す。どちらも無ければ何もしない。失敗しても導入は止めない。
+# mataPad と Dynamata の導入先に、USB に置いた物を写す。どちらも無ければ何もしない。失敗しても導入は止めない。
 #   bootkit-authorized_keys: 導入時に作った利用者が鍵で SSH に入れるようにする。
-#   bootkit-post-install.tar.gz(導入後の束): 導入先の初回起動に 1 回だけ走らせる(/usr/lib/bootkit/post-bundle)。
+#   導入後の束: 導入先の初回起動に 1 回だけ走らせる(/usr/lib/bootkit/post-bundle)。mataPad は bootkit-post-install.tar.gz、
+#   Dynamata は bootkit-dynamata-post-install.tar.gz。同じ USB で両方を導入しても、ほかの機械の束は走らせない。
 # 探し方は usb-files を参照。/cdrom を外す 15cdrom-detect より前に動く。
 set -uf
 cmdline=${BOOTKIT_CMDLINE:-/proc/cmdline}
@@ -13,7 +14,11 @@ flavor=
 for arg in $(cat "$cmdline"); do
     case "$arg" in bootkit.flavor=*) flavor=${arg#bootkit.flavor=} ;; esac
 done
-[ "$flavor" = matapad ] || exit 0
+case "$flavor" in
+    matapad) name=bootkit-post-install.tar.gz ;;
+    dynamata) name=bootkit-dynamata-post-install.tar.gz ;;
+    *) exit 0 ;;
+esac
 set +u
 # shellcheck source=/dev/null
 . "$confmodule"
@@ -32,11 +37,11 @@ fi
 
 bundle=$target/opt/bootkit-post-bundle
 log=$target/var/log/bootkit-post-bundle.log
-place=$("$lib/usb-files" bootkit-post-install.tar.gz) || exit 0
+place=$("$lib/usb-files" "$name") || exit 0
 printf 'bootkit: post-install bundle found on %s\n' "$place" >&2
 (umask 077 && : >> "$log") || :
 if (umask 077 && mkdir -p "$bundle") &&
-    "$lib/usb-files" bootkit-post-install.tar.gz "$bundle/bundle.tar.gz" >&2 &&
+    "$lib/usb-files" "$name" "$bundle/bundle.tar.gz" >&2 &&
     mkdir -p "$target/usr/lib/bootkit" "$target/etc/systemd/system/multi-user.target.wants" &&
     cp "$lib/post-bundle" "$target/usr/lib/bootkit/post-bundle" &&
     chmod 0755 "$target/usr/lib/bootkit/post-bundle" &&

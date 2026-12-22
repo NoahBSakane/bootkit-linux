@@ -15,7 +15,7 @@ printf '%s\n' "$image" >> "$IMAGES"
 [ "${MOUNT_FAIL:-}" != "$image" ] || exit 1
 case "$image" in
     10-diag.squashfs) SOURCE=$DIAG ;;
-    10-storage.squashfs) SOURCE=$STORAGE ;;
+    10-storage.squashfs|10-dynamata.squashfs) SOURCE=$STORAGE ;;
 esac
 printf 'mount\n' >> "$CALLS"
 (cd "$SOURCE" && tar cf - .) | (cd "$6" && tar xf -)
@@ -193,6 +193,17 @@ grep -q 'flavor=storage .*layer applied' "$WORK/syslog" || fail 'storage layer n
 if grep -q 'flavor=diag ' "$WORK/syslog"; then fail 'diag layer copied to mataPad'; fi
 [ "$(cat "$WORK/target/etc/skel/.bash_profile")" = 'keep this line' ] || fail 'GUI starts automatically'
 [ "$(cat "$BOOTKIT_LAYER_STAMP")" = installed ] || fail 'completed copy not recorded'
+# Dynamata は storage の代わりに自分の層を重ねる。層が欠けていれば完了を記録しない(finish-install が止める)。
+printf 'image\n' > "$WORK/live/10-dynamata.squashfs"
+printf '%s\n' 'keep this line' 'if something; then exec startx; fi' > "$SOURCE/etc/skel/.bash_profile"
+run 'bootkit.flavor=dynamata'
+[ "$(cat "$IMAGES")" = "$(printf '%s\n' 10-icewm-matapad.squashfs 10-dynamata.squashfs)" ] || fail 'wrong Dynamata layers'
+[ "$(cat "$WORK/target/etc/skel/.bash_profile")" = 'keep this line' ] || fail 'GUI starts automatically on Dynamata'
+[ "$(cat "$BOOTKIT_LAYER_STAMP")" = installed ] || fail 'completed Dynamata copy not recorded'
+rm "$WORK/live/10-dynamata.squashfs"
+printf 'bootkit.flavor=dynamata\n' > "$WORK/cmdline"
+if sh "$script" > "$WORK/output" 2>&1; then fail 'missing Dynamata layer accepted'; fi
+[ ! -e "$BOOTKIT_LAYER_STAMP" ] || fail 'incomplete Dynamata copy recorded'
 sh -n "$script"
 if command -v shellcheck >/dev/null 2>&1; then
     shellcheck "$script" "$HERE/auto/assert-additive" "$HERE/tests/test-installer-layer.sh"

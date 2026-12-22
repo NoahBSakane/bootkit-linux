@@ -2,7 +2,7 @@
 # USB の bootkit-authorized_keys(usb-files が探す)を、ROOT の利用者 USER の ~/.ssh/authorized_keys に入れる。
 #   使い方: usb-keys [--wait 秒] ROOT USER
 #   終了コード: 0 入れた、1 鍵のファイルがない、2 読めない・正しくない・入れられない
-# 鍵の行が 1 つでも正しくなければ、何も変えない。Live(ROOT は /)と mataPad の導入先(/target)で使う。
+# 鍵の行が 1 つでも正しくなければ、何も変えない。Live(ROOT は /)と mataPad・Dynamata の導入先(/target)で使う。
 set -u
 umask 077
 name=bootkit-authorized_keys

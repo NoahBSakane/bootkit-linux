@@ -7,3 +7,5 @@ cp ../.layers/images/*.packages live/
 ../auto/layers check "$PWD/live"
 cp ../config/includes.installer/preseed-matapad.cfg .
 cp ../examples/preseed-matapad-raid1.cfg .
+cp ../config/includes.installer/preseed-dynamata.cfg .
+cp ../examples/preseed-dynamata-disk.cfg ../examples/recipe-dynamata-uefi ../examples/recipe-dynamata-bios .

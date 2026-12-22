@@ -3,7 +3,7 @@
 set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 script=$HERE/config/includes.installer/usr/lib/bootkit/mdadm-arrays
-hook=$HERE/config/includes.installer/usr/lib/finish-install.d/08bootkit-matapad
+hook=$HERE/config/includes.installer/usr/lib/finish-install.d/08bootkit-machine
 WORK=$(mktemp -d "$HERE/test-mdadm-arrays.XXXXXX")
 trap 'rm -rf "$WORK"' 0
 trap 'exit 1' HUP INT TERM
@@ -45,5 +45,6 @@ cmp "$WORK/before" "$conf" || fail 'mdadm の失敗で書き換えた'
 rm "$conf"
 if run 2>/dev/null; then fail 'mdadm.conf が無いのに成功した'; fi
 # finish-install の hook が呼び、失敗しても導入を止めない。
-grep -Fqx 'if ! /usr/lib/bootkit/mdadm-arrays /target; then' "$hook" || fail 'hook が mdadm-arrays を呼ばない'
+# shellcheck disable=SC2016
+grep -Fqx 'if [ "$flavor" = matapad ] && ! /usr/lib/bootkit/mdadm-arrays /target; then' "$hook" || fail 'hook が mdadm-arrays を呼ばない'
 echo 'ALL PASS: mdadm.conf の ARRAY 行・古い行の置き換え・失敗時は書き換えない'

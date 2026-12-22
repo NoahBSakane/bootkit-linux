@@ -78,7 +78,7 @@ jobs:
               fi
               apt-get install -y --no-install-recommends \
                 live-build debootstrap xorriso $EXTRA \
-                squashfs-tools attr ca-certificates git sudo dosfstools mtools cpio tzdata
+                squashfs-tools attr ca-certificates git sudo dosfstools mtools cpio xz-utils tzdata
               export LC_ALL=C
               if [ "$COMPARE_REFERENCE" = true ]; then
                 # Build only what the reference needs to produce its package databases.

@@ -4,14 +4,17 @@ amd64 と arm64 に各1つの ISO を作る。すべての起動・導入構成�
 
 | 選択 | 基本層から重ねる順 |
 | --- | --- |
-| Live CLI・通常の CLI 導入 | `filesystem.squashfs` → `10-diag.squashfs` |
-| Live IceWM・通常の IceWM 導入 | `filesystem.squashfs` → `10-diag.squashfs` → `10-icewm.squashfs` |
-| Live LXQt・通常の LXQt 導入・Calamares | `filesystem.squashfs` → `10-diag.squashfs` → `10-lxqt.squashfs` |
+| 通常の CLI 導入 | `filesystem.squashfs` → `10-diag.squashfs` |
+| 通常の IceWM 導入 | `filesystem.squashfs` → `10-diag.squashfs` → `10-icewm.squashfs` |
+| 通常の LXQt 導入・Calamares | `filesystem.squashfs` → `10-diag.squashfs` → `10-lxqt.squashfs` |
+| Live(CLI・IceWM・LXQt) | 同じ名前の通常の導入の層 → `10-<名前>-live.squashfs` |
 | mataPad (RAID 1) 導入 | `filesystem.squashfs` → `10-icewm-matapad.squashfs` → `10-storage.squashfs` |
 
 ## ビルドと層の条件
 
-`auto/config` は live-build に共通の基本パッケージを渡す。`0900-layers.hook.binary` は `binary_rootfs` が作った実際の基本イメージを使い、ISO のチェックサム生成前に差分層を作る。`auto/flavor` が diag と GUI のパッケージ・設定を生成し、storage の一覧は `config/layer-packages/storage.list` に置く。
+`auto/config` は live-build に共通の基本パッケージを渡す。`0900-layers.hook.binary` は `binary_rootfs` が作った実際の基本イメージを使い、ISO のチェックサム生成前に差分層を作る。`auto/flavor` が diag と GUI のパッケージ・設定を生成し、storage と Live 専用の層の一覧は `config/layer-packages/storage.list` と `live.list` に置く。
+
+Live 専用の層には、導入先に要らない物だけを入れる。`avahi-daemon`(名前は `bootkit.local`)、直結用の NetworkManager の設定、IceWM では `firefox-esr`。LXQt の Firefox は Debian の `task-lxqt-desktop` が LXQt 層に入れるので、LXQt の導入先にも入る。導入の経路はこの層を読まないので、導入時に消す手間も無い。`auto/layers check` が、Live には在り、導入先には無いことを確かめる。
 
 `auto/layers` は実際に重ねる下位層を overlayfs の lowerdir にしてパッケージを導入し、upperdir を xattr 付きの SquashFS に圧縮する。各層の dpkg の `status` は、下位層も含めた構成全体の台帳になる。dpkg のパッケージ情報と APT の状態の差分も同じ層に入る。IceWM は diag の上に構築する通常用と、基本層に直接載せる mataPad 用を使い分ける。
 
@@ -31,13 +34,13 @@ d-i の live-installer は `/cdrom/live/filesystem.squashfs` をコピーする�
 
 LXQt の Calamares は `/etc/calamares/modules/unpackfs.conf` に従い、基本層・diag 層・LXQt 層の順に展開する。後ろの2層は d-i の除外パスに加えて `/var/log` も除外する。
 
-導入先には Live 用の bootkit の部品を残さない。対象は安全モードの `bootkit-safe`(init-top スクリプト・initramfs hook・それを依存に書いた `init-top/udev` の上書き)、toram の `9995-bootkit-toram.sh`、Live 用の `ssh-on` と USB の鍵で SSH を開く `bootkit-usb-ssh`(スクリプト・unit・有効化リンク・sshd の設定)、検査モードの自動起動(`bootkit-survey.service`・tty1 の自動ログイン・`bootkit-survey-session`)、bootkit が置く Calamares の設定、Debian Installer が起動引数の `bootkit.flavor=` をモジュールの引数と見なして `/etc/modprobe.d/local.conf` に書く `options bootkit` の行。検査の道具 `survey` と `hw-*` は導入先でも使えるように残す。削除は `config/includes.installer/usr/lib/bootkit/remove-live-parts` が行う。d-i では `finish-install.d/13bootkit-live-parts` が、live-installer の `14remove-live-packages` による `live-boot` などの削除と initramfs の再生成より前に実行する。Calamares 本体が導入先にあれば、同じ手順で purge する。LXQt の Calamares では、同じスクリプトを `shellprocess@bootkit-live-parts` として `initramfscfg` の直前に実行し、`packages` の削除一覧に `calamares` と `live-boot-initramfs-tools` を加える。後者は Debian の削除一覧になく、残すと導入先の initrd に live の scripts が入る(d-i では `14remove-live-packages` が消す)。差し込み位置が `calamares-settings-debian` の設定で一つに定まらない場合はビルドを止める。どちらの経路でも、削除に失敗しても導入は続ける。
+導入先には Live 用の bootkit の部品を残さない。対象は安全モードの `bootkit-safe`(init-top スクリプト・initramfs hook・それを依存に書いた `init-top/udev` の上書き)、toram の `9995-bootkit-toram.sh`、Live 用の `ssh-on` とその sshd の設定、USB の鍵で SSH を開く `bootkit-usb-ssh`(スクリプト・unit・有効化リンク・sshd の設定)と `usb-files`・`usb-keys`、検査モードの自動起動(`bootkit-survey.service`・tty1 の自動ログイン・`bootkit-survey-session`)、bootkit が置く Calamares の設定、Debian Installer が起動引数の `bootkit.flavor=` をモジュールの引数と見なして `/etc/modprobe.d/local.conf` に書く `options bootkit` の行。検査の道具 `survey` と `hw-*` は導入先でも使えるように残す。削除は `config/includes.installer/usr/lib/bootkit/remove-live-parts` が行う。d-i では `finish-install.d/13bootkit-live-parts` が、live-installer の `14remove-live-packages` による `live-boot` などの削除と initramfs の再生成より前に実行する。Calamares 本体が導入先にあれば、同じ手順で purge する。LXQt の Calamares では、同じスクリプトを `shellprocess@bootkit-live-parts` として `initramfscfg` の直前に実行し、`packages` の削除一覧に `calamares` と `live-boot-initramfs-tools` を加える。後者は Debian の削除一覧になく、残すと導入先の initrd に live の scripts が入る(d-i では `14remove-live-packages` が消す)。差し込み位置が `calamares-settings-debian` の設定で一つに定まらない場合はビルドを止める。どちらの経路でも、削除に失敗しても導入は続ける。
 
 diag 層の `openvpn`・`rpcbind`・`nfs-common` は、パッケージの導入時に自動起動が有効になる。使う設定がなく、`rpcbind` は外から接続を受けるので、`auto/layers` が diag 層を作るときに無効にする。Live と導入先の両方に効き、手で start すれば動く。導入先では `remove-live-parts` も同じ有効化のリンクを消す。`openipmi` は BMC の無い機械では起動に失敗し、systemd が degraded になる。diag 層の drop-in `openipmi.service.d/bmc.conf` で、SMBIOS の IPMI 情報(型 38)か ACPI の IPMI 機器(`IPI0001`)があるときだけ起動する。
 
 diag 層は推奨パッケージを入れない(`--no-install-recommends`)。推奨経由で入っていた `pcscd`・`opensc`・`usbmuxd`・`samba-common-bin`・`dnsmasq-base` などは入らない。道具が使う物(`polkitd`・`thin-provisioning-tools`・`python3-pyfuse3`・`usb.ids`・`mtools`・`unzip`・`openipmi`)と、推奨から戻した物(`bash-completion`・`os-prober`・`zip`・`lrzsz`・`patch`、Secure Boot の起動修復用の署名付き GRUB・`shim-signed`・`mokutil`)は `config/layer-packages/diag.list` に書く。UEFI の導入で要る署名付き GRUB と shim の .deb は、live-build が ISO の pool(`/pool/main`)に入れる。
 
-LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と LAN の機器探し(`avahi-daemon`)を purge する。どれも外から接続を受ける。各層の最後に、その層で入り、もう何にも要られないパッケージだけを purge する。下の層のパッケージは消さない(`apt-get autoremove` をそのまま使うと、下の層の `wakeonlan` まで消してビルドが止まった)。diag 層の `wakeonlan` は、forky 版より前に依存を解いた trixie 版の `drbl` の依存として入り、forky 版の `drbl` は依存しないので、ここで消える。残すと導入先の `apt autoremove` が消す。purge の postrm は空のディレクトリを `rmdir` する(apparmor の `disable` など)。下の層のディレクトリを消すと whiteout になるので、purge の間は空のディレクトリに一時の印(`.bootkit-keep`)を置く。
+LXQt 層では、推奨経由で入る印刷(`cups-daemon`・`cups-browsed`)と LAN の機器探し(`avahi-daemon`)を purge する。どれも外から接続を受ける。`avahi-daemon` は直結で名前を引くために、Live 専用の層と storage 層だけで入れ直す。各層の最後に、その層で入り、もう何にも要られないパッケージだけを purge する。下の層のパッケージは消さない(`apt-get autoremove` をそのまま使うと、下の層の `wakeonlan` まで消してビルドが止まった)。diag 層の `wakeonlan` は、forky 版より前に依存を解いた trixie 版の `drbl` の依存として入り、forky 版の `drbl` は依存しないので、ここで消える。残すと導入先の `apt autoremove` が消す。purge の postrm は空のディレクトリを `rmdir` する(apparmor の `disable` など)。下の層のディレクトリを消すと whiteout になるので、purge の間は空のディレクトリに一時の印(`.bootkit-keep`)を置く。
 
 基本層と各層の最後に、`/etc/.updated` と `/var/.updated` の時刻を `/usr` に合わせる(`9990-update-done.hook.chroot`)。これが無いと、systemd の `ConditionNeedsUpdate` により `ldconfig`・hwdb・journal の索引の再生成が Live の起動のたびに走る。
 
@@ -54,6 +57,8 @@ Calamares で BIOS 起動の機械に導入したときは、diag 層から来�
 書式は `usr/lib/bootkit/set-locale` が揃える(英語は `en_GB`、日付は `en_DK` の ISO 式、数値は桁区切りなし、用紙と単位は `en_GB`、並べ替えは `C.UTF-8`)。ほかの `LC_*` の行は消して言語(`LANG`)に従わせる。`/etc/locale.gen` も、`en_GB`・`en_DK`・`LANG` の言語のほかは注記にする(Calamares が足す `en_US` や時刻帯の地域の言語を生成しない)。外した物があれば `locale-gen` で作り直す。d-i は `finish-install.d/14bootkit-locale`、Calamares は shellprocess、Live は live-config の `0050-locales` の後の `0055-bootkit-locale` から呼ぶ。trixie の基本層では `/etc/default/locale` が `/etc/locale.conf` へのリンクで、d-i は `/etc/default/locale` を写さないので `/etc/locale.conf` に書き、リンクを作り直す。基本層の `0060-bootkit-locales` が `en_GB` と `en_DK` をビルド時に生成する。
 
 hw-detect の `post-base-installer.d/50install-firmware` は、installer の `/usr/lib/firmware` を `cp -a` で導入先へ写す。導入先の `regulatory.db` は `/etc/alternatives/` を指す絶対パスのリンクで、外から写すと installer 側の存在しないパスへ書こうとして失敗する。そのため hook が終了 1 で止まり、続くファームウェアと microcode の登録が行われなかった。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-firmware` が先に実行され、導入先に同じ名前がある項目を installer 側の一覧から外す。また hook は最後に `db_set apt-setup/non-free-firmware true` を行うが、この質問は網から取得元を設定する apt-mirror-setup のテンプレートにあり、この ISO の installer には無い。`50bootkit-firmware` は質問が無いときだけ、同じ名前の真偽値の質問を `usr/lib/bootkit/apt-setup-firmware.templates` から登録する。
+
+`0800-installer-exfat.hook.binary` は、Debian Installer のカーネルと同じ版の `linux-image` から `exfat.ko` を取り出し、ISO の `/bootkit/modules/<版>/` に置く。d-i のカーネルの udeb に exFAT は無く、Ventoy のデータ用の区画を読めないため。版(vermagic)が違うか、ほかの部品を要るときはビルドを止める。
 
 ## 検証
 

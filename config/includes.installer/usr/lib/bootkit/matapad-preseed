@@ -181,29 +181,19 @@ fi
 
 # The unattended recipe uses BIOS GRUB embedding on GPT.
 [ ! -d /sys/firmware/efi ] || exit 0
-modprobe vfat 2>/dev/null || :
 udevadm settle
 work=$(mktemp -d /run/bootkit-matapad.XXXXXX)
-trap 'rmdir "$work"' EXIT
-# At file-preseed time the installation medium is already detected. Read
-# only FAT partitions reached through USB, without sourcing the file.
-for part in /sys/class/block/*; do
-    [ -f "$part/partition" ] || continue
-    real=$(readlink -f "$part")
-    case "$real" in */usb[0-9]*/*) ;; *) continue ;; esac
-    if ! mount -t vfat -o ro "/dev/${part##*/}" "$work"; then continue; fi
-    if [ -f "$work/bootkit-matapad.conf" ]; then
-        if ! conf=$(cat "$work/bootkit-matapad.conf"); then
-            umount "$work"
-            abort
-        fi
-        umount "$work"
-        found=1
-        break
-    fi
-    umount "$work"
-done
-[ "${found:-0}" = 1 ] || exit 0
+trap 'rm -f "${work:?}/conf"; rmdir "${work:?}"' EXIT
+# At file-preseed time the installation medium is already detected. usb-files
+# finds the settings on USB, also behind Ventoy's device mapper, and copies
+# them; the file is never sourced. stdout belongs to debconf here.
+found=0
+/usr/lib/bootkit/usb-files --wait 10 bootkit-matapad.conf "$work/conf" >&2 || found=$?
+case "$found" in
+    0) conf=$(cat "$work/conf") || abort ;;
+    1) exit 0 ;;
+    *) abort ;;
+esac
 
 # 1 行に 1 つの「名前=値」。username・password_hash・disks は必須、wipe・mode は省略できる。同じ名前は 2 回書けない。
 username='' hash='' expect='' wipe=no mode=full seen=''

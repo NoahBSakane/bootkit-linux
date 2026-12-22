@@ -3,8 +3,9 @@ Description=bootkit: SSH with public keys from a USB stick (Live only)
 ConditionKernelCommandLine=boot=live
 After=live-config.service systemd-udevd.service local-fs.target
 
+# 鍵を待つ間に起動の残りを止めないよう、oneshot にしない。
 [Service]
-Type=oneshot
+Type=exec
 RemainAfterExit=yes
 ExecStart=/usr/lib/bootkit/usb-ssh
 

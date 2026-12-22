@@ -1,70 +1,16 @@
 #!/bin/sh
-# Live 専用。USB 接続の FAT か exFAT の区画の直下に bootkit-authorized_keys があれば、その公開鍵で Live ユーザー user に
-# SSH で入れるようにし、SSH サーバーを起動する。そのときはパスワードでのログインを受け付けない(既定のパスワード live は公開情報)。
-# 鍵の行が 1 つでも正しくなければ、何も変えない。導入先には残さない(remove-live-parts)。
+# Live 専用。鍵だけを受け付ける SSH サーバーを先に開き、そのあと USB の bootkit-authorized_keys の公開鍵で
+# Live ユーザー user に入れるようにする。USB が遅い・読めない・使用中でも、SSH サーバーが開くのは止めない。
+# 鍵が見つからない間と、鍵の行が 1 つでも正しくないときは、だれも入れない(パスワードは受け付けない。既定のパスワード
+# live は公開情報)。sshd は接続のたびに鍵を読むので、あとから入れた鍵もそのまま効く。導入先には残さない(remove-live-parts)。
 set -u
-name=bootkit-authorized_keys
 user=user
+lib=/usr/lib/bootkit
+conf=/etc/ssh/sshd_config.d/bootkit-usb-ssh.conf
 log() {
     printf 'bootkit-usb-ssh: %s\n' "$*"
 }
-udevadm settle --timeout=10 2>/dev/null || :
-work=$(mktemp -d "/run/bootkit-usb-ssh.XXXXXX") || exit 1
-trap 'umount "$work" 2>/dev/null; rmdir "$work"' EXIT
-found=
-for part in "/sys/class/block"/*; do
-    real=$(readlink -f "$part")
-    case "$real" in */usb[0-9]*/*) ;; *) continue ;; esac
-    dev=/dev/${part##*/}
-    type=$(blkid -o value -s TYPE "$dev" 2>/dev/null) || continue
-    case "$type" in vfat|exfat) ;; *) continue ;; esac
-    if ! mount -t "$type" -o ro,nodev,nosuid,noexec "$dev" "$work" 2>/dev/null; then
-        log "cannot mount $dev ($type); it may be in use (Ventoy: set VTOY_LINUX_REMOUNT to 1)"
-        continue
-    fi
-    if [ -f "$work/$name" ]; then
-        keys=$(tr -d '\r' < "$work/$name") || keys=
-        umount "$work"
-        found=$dev
-        break
-    fi
-    umount "$work"
-done
-[ -n "$found" ] || exit 0
-log "found $name on $found"
-# 鍵の種類と本体と注釈だけを受け付ける(command= などの指定は受け付けない)。
-check=$(mktemp "/run/bootkit-usb-ssh-key.XXXXXX") || exit 1
-valid=
-while IFS= read -r line; do
-    case "$line" in ''|'#'*) continue ;; esac
-    if ! printf '%s\n' "$line" |
-        grep -Eq '^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp(256|384|521)|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) [A-Za-z0-9+/]+={0,3}( [^[:cntrl:]]*)?$'; then
-        log "refused: a line in $name is not a plain public key"
-        rm -f "$check"
-        exit 1
-    fi
-    printf '%s\n' "$line" > "$check"
-    if ! ssh-keygen -l -f "$check" > /dev/null 2>&1; then
-        log "refused: a line in $name is not a valid public key"
-        rm -f "$check"
-        exit 1
-    fi
-    valid="$valid$line
-"
-done <<EOF_KEYS
-$keys
-EOF_KEYS
-rm -f "$check"
-[ -n "$valid" ] || { log "refused: $name has no key"; exit 1; }
-home=$(getent passwd "$user" | cut -d: -f6)
-group=$(id -gn "$user" 2>/dev/null)
-[ -n "$home" ] && [ -d "$home" ] && [ -n "$group" ] || { log "refused: user $user is missing"; exit 1; }
-install -d -m 0700 -o "$user" -g "$group" "$home/.ssh"
-printf '%s' "$valid" > "$home/.ssh/authorized_keys"
-chown "$user:$group" "$home/.ssh/authorized_keys"
-chmod 0600 "$home/.ssh/authorized_keys"
-mkdir -p "/etc/ssh/sshd_config.d"
-cat > "/etc/ssh/sshd_config.d/bootkit-usb-ssh.conf" <<EOF_SSHD
+if ! { mkdir -p "${conf%/*}" && cat > "$conf" <<EOF_SSHD
 # bootkit-usb-ssh: public keys from the USB stick only, for user (Live only)
 PasswordAuthentication no
 KbdInteractiveAuthentication no
@@ -72,8 +18,21 @@ PermitRootLogin no
 AuthenticationMethods publickey
 AllowUsers $user
 EOF_SSHD
-ssh-keygen -l -f "$home/.ssh/authorized_keys" | while IFS= read -r fingerprint; do
-    log "key: $fingerprint"
-done
+}; then
+    # 書けないとパスワードを受け付けるかもしれないので、開かない。
+    log 'cannot write the sshd settings; SSH stays closed'
+    exit 1
+fi
 systemctl --no-block start ssh.service
-log "SSH started for $user with the keys on $found"
+log 'SSH is opening (public keys only)'
+"$lib/usb-keys" --wait 120 / "$user"
+status=$?
+# 導入の設定と束も読めるかを、場所だけ記録する(中身は出さない)。
+for name in bootkit-matapad.conf bootkit-post-install.tar.gz; do
+    if place=$("$lib/usb-files" "$name" 2>/dev/null); then log "readable: $place"; fi
+done
+case "$status" in
+    0) log "ready: $user can log in with the keys on the USB stick" ;;
+    1) log 'no keys on USB; nobody can log in over SSH. Put bootkit/bootkit-authorized_keys on it and run: sudo systemctl restart bootkit-usb-ssh' ;;
+    *) log 'the keys on USB could not be used; nobody can log in over SSH'; exit 1 ;;
+esac

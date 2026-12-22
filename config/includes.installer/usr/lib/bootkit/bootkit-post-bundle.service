@@ -1,0 +1,14 @@
+[Unit]
+Description=bootkit: run the post-install bundle once
+ConditionPathExists=/opt/bootkit-post-bundle/bundle.tar.gz
+ConditionPathExists=!/opt/bootkit-post-bundle/ran
+After=local-fs.target systemd-tmpfiles-setup.service network.target ssh.service
+
+# oneshot にすると、束が終わるまで multi-user.target が待ち、束の中の systemctl start と待ち合う。
+[Service]
+Type=exec
+Environment=HOME=/root
+ExecStart=/usr/lib/bootkit/post-bundle
+
+[Install]
+WantedBy=multi-user.target

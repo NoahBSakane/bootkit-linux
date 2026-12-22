@@ -10,6 +10,8 @@ case "$mode" in
             {
                 printf '%s\n' filesystem.squashfs 10-diag.squashfs
                 [ "$flavor" = cli ] || printf '10-%s.squashfs\n' "$flavor"
+                # Live だけに重ねる層。導入先には写さない。
+                printf '10-%s-live.squashfs\n' "$flavor"
             } > "$root/$flavor.module"
         done
         ;;
@@ -17,6 +19,7 @@ case "$mode" in
         for flavor in cli icewm lxqt; do
             expected="filesystem.squashfs 10-diag.squashfs"
             [ "$flavor" = cli ] || expected="$expected 10-$flavor.squashfs"
+            expected="$expected 10-$flavor-live.squashfs"
             actual=$(awk '{$1=$1; if (NF) printf "%s%s", sep, $0; sep=" "}' "$root/$flavor.module")
             [ "$actual" = "$expected" ] || { echo "Invalid $flavor.module: $actual" >&2; exit 1; }
             for image in $expected; do

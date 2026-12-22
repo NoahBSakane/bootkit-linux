@@ -27,13 +27,14 @@ grep -q 'config/hooks/live/9990-update-done.hook.chroot' "$layers"
 [ -x "$HERE/config/hooks/live/9990-update-done.hook.chroot" ]
 grep -qx 'touch -r /usr /etc/.updated /var/.updated' "$HERE/config/hooks/live/9990-update-done.hook.chroot"
 sh "$HERE/auto/modules" generate "$WORK/live"
-for image in filesystem 10-diag 10-icewm 10-lxqt 10-storage; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
+for image in filesystem 10-diag 10-icewm 10-lxqt 10-storage 10-cli-live 10-icewm-live 10-lxqt-live; do printf 'fake\n' > "$WORK/live/$image.squashfs"; done
 sh "$HERE/auto/modules" check "$WORK/live"
 [ "$(find "$WORK/live" -name '*.module' -exec basename {} \; | sort)" = "$(printf '%s\n' cli.module icewm.module lxqt.module)" ]
 for flavor in cli icewm lxqt; do
     {
         printf '%s\n' filesystem.squashfs 10-diag.squashfs
         [ "$flavor" = cli ] || printf '10-%s.squashfs\n' "$flavor"
+        printf '10-%s-live.squashfs\n' "$flavor"
     } > "$WORK/expected-module"
     cmp "$WORK/expected-module" "$WORK/live/$flavor.module"
 done

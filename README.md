@@ -20,7 +20,7 @@ Debian 13(trixie)の、診断・救出ツール入りの Live と、Debian イ�
 
 ## mataPad (RAID 1) の導入
 
-amd64 と arm64 の `Start installer` に `mataPad (RAID 1)` がある。基本層に mataPad 用の IceWM 層と Cockpit を含む storage 層を重ね、SSH を有効にする。BIOS 起動では USB 上の設定ファイルを使って 3 台の RAID 1 を無人で構成できる。設定ファイルが無い場合と UEFI 起動時は、インストーラーの質問に答える。[USB の設定形式と導入後の構成](docs/matapad.md)を参照。
+amd64 と arm64 の `Start installer` に `mataPad (RAID 1)` がある。基本層に mataPad 用の IceWM 層と Cockpit を含む storage 層を重ね、SSH を有効にする。BIOS 起動では USB 上の設定ファイルを使って 3 台の RAID 1 を無人で構成できる。保管機に要るパッケージは網なしで入り、USB に置いた「導入後の束」を最初の起動で 1 回だけ走らせる。設定ファイルが無い場合と UEFI 起動時は、インストーラーの質問に答える。[USB の設定形式と導入後の構成](docs/matapad.md)を参照。
 
 ## Clonezilla・partclone の版
 
@@ -73,11 +73,13 @@ amd64 の起動メニューにある `Hardware survey: generic, auto`、`Hardwar
 
 Debian Installer の `Start installer` で選ぶ cli・icewm・lxqt は、対応する Live と同じ構成をオフラインでコピーする。`bootkit.flavor` の指定なしでは基本層と diag 層をコピーする。LXQt の Calamares も基本層、diag 層、LXQt 層の順に展開する。
 
+Live だけで使う物(IceWM の Firefox、直結用の mDNS)は `10-<名前>-live` の層に分け、Live でだけ重ねる。導入先には写さない。
+
 各差分は追加・上書きだけで構成し、削除を表す whiteout と opaque 属性をビルド時に検査する。d-i のコピー失敗は画面と `/var/log/syslog` に理由を出す。
 
 - `cli`: コマンドラインのみ。
-- `lxqt`: LXQt と Calamares を足す。電源管理の初回の通知と電池の監視は、電池のある機器だけで出す。
-- `icewm`: 軽量な IceWM を足す。tty1 の自動ログイン後に X を起動する。起動オプション `nox` を付けると CLI のままで、あとから `startx` で起動できる。
+- `lxqt`: LXQt と Calamares と Firefox を足す。電源管理の初回の通知と電池の監視は、電池のある機器だけで出す。
+- `icewm`: 軽量な IceWM を足す。Live には Firefox も入る(導入先には入れない)。tty1 の自動ログイン後に X を起動する。起動オプション `nox` を付けると CLI のままで、あとから `startx` で起動できる。
 
 IceWM では、携帯回線モデムを管理する ModemManager を削除する(NetworkManager は残す)。キーボードは US 配列が既定で(Live も Debian Installer の導入先も)、`Ctrl+Alt+K` で US / JIS を切り替える。端末から `kbd-toggle` を実行すると、切り替え後の配列名(`jp` / `us`)を表示する。起動時から JIS 配列にするには、起動メニューでカーネルの起動オプションの `keyboard-layouts=us` を `keyboard-layouts=jp` に変更する。`nox` で CLI のまま起動した場合も、`kbd-toggle` で切り替えられる(コンソールの配列変更には root 権限が必要なため、`sudo kbd-toggle` を使う)。
 
@@ -100,11 +102,33 @@ LXQt のログイン画面(SDDM)の時刻は、テーマが書式を決めてい
 
 ## SSH
 
-Live の全フレーバーで、SSH サーバーは既定では起動しない。必要なときは Live の端末で `ssh-on` を実行する。案内に従って Live ユーザー `user` のパスワードを変更すると、SSH サーバーを起動し、接続先のアドレスを表示する。root で実行した場合も `user` のパスワードを変更する。パスワードの変更に失敗した場合は起動しない。
+Live の全フレーバーで、鍵だけを受け付ける SSH サーバーが起動時に自動で開く。キーを押す必要はない。入れるのは `user` だけで、使える鍵は USB の `bootkit-authorized_keys` に書いた公開鍵だけ。鍵が無い・読めない・正しくないときも SSH サーバーは開くが、だれも入れない。既定のパスワード `live` は公開情報なので、パスワードと root のログインは受け付けない。
 
-既定のパスワード `live` は公開情報であり、そのまま LAN からのログインに使わない。
+鍵の置き場所は、Ventoy の USB ならデータ用の区画(ISO を置く区画)の `bootkit/bootkit-authorized_keys`。区画の直下でもよい。書式は OpenSSH の `authorized_keys` と同じ 1 行 1 鍵。行頭の `command=` などの指定・壊れた鍵・`ssh-dss` が 1 行でもあれば、どの鍵も入れない。探す順は、Ventoy のデータ用の区画、USB 接続の FAT か exFAT の区画(別の USB メモリや Ventoy の `VTOYEFI` も含む)。区画は読み取り専用で開く。USB の認識が遅いときは、SSH を開いたまま鍵を最大 120 秒待つ。それより後に鍵を置いたときは `sudo systemctl restart bootkit-usb-ssh` で読み直す。結果と鍵の指紋は `journalctl -u bootkit-usb-ssh` で見られる。この仕組みは Live だけのもので、導入先には残さない。
 
-USB 接続の FAT か exFAT の区画の直下に `bootkit-authorized_keys`(OpenSSH の `authorized_keys` と同じ 1 行 1 鍵の公開鍵)を置いて起動すると、その鍵で `user` に SSH で入れるようにし、SSH サーバーを自動で起動する。このときはパスワードでのログインと root のログインを受け付けない。行頭の `command=` などの指定・壊れた鍵・`ssh-dss` が 1 行でもあれば、何も変えない。区画は読み取り専用で開く。結果と鍵の指紋は `journalctl -u bootkit-usb-ssh` で見られる。Ventoy の USB では、Ventoy の区画が Live の起動中は使用中になり開けないことがある。その場合は `ventoy/ventoy.json` の `control` に `{ "VTOY_LINUX_REMOUNT": "1" }` を足すか、鍵を別の USB メモリに置く。この仕組みは Live だけのもので、導入先には残さない。
+Ventoy は Live の起動中、`/dev/sdX1` と `/dev/sdX2` の名前を ISO やデータ用の区画の写しに差し替える。名前で開くと別の物が見えるため、`/sys` の番号で本物の区画を開く(`usr/lib/bootkit/usb-files`)。`ventoy.json` の `VTOY_LINUX_REMOUNT` は要らない。
+
+パスワードで入りたいときは、Live の端末で `ssh-on` を実行する。案内に従って `user` のパスワードを変更すると、パスワードも受け付ける設定で SSH サーバーを開き直し、接続先のアドレスを表示する。変更に失敗した場合は何も変えない。
+
+### LAN ケーブルの直結
+
+DHCP サーバーの無い直結でも、Live と mataPad の導入先は有線の口に 169.254.x.x と fe80:: の住所を持ち、mDNS で名前を知らせる。どちらの機械も設定は要らない。ケーブルを挿してから数秒で、Mac の端末から次の名前で入れる。
+
+```sh
+# Live。ホスト鍵は起動のたびに変わるので、記録しない。
+ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null user@bootkit.local
+# mataPad の導入先。利用者は bootkit-matapad.conf の username。
+ssh <利用者>@mataPad.local
+```
+
+名前で引けないときは、直結した口(例: `en7`。`networksetup -listallhardwareports` で分かる)を指定して相手の住所を探す。
+
+```sh
+ping6 -c 2 ff02::1%en7
+ssh user@<返事のあった fe80:: の住所>%en7
+```
+
+DHCP サーバーのある LAN では、これまでどおり配られた住所を使う。
 
 ## 起動画面の画像
 
@@ -123,7 +147,7 @@ USB 接続の FAT か exFAT の区画の直下に `bootkit-authorized_keys`(Open
 
 `Live system, copy to RAM` は IceWM に `toram` を加え、Live のファイルシステムを RAM にコピーする。コピーを完了して起動したあとは起動 USB を取り外せる。Live のコピーと通常の動作に足りる RAM が必要。
 
-`toram` では、bootkit の live-boot 部品(`auto/bootkit-toram`)が標準のコピー処理を置き換え、`icewm.module` とそこに書かれた層(基本層・`10-diag`・`10-icewm`)だけを tmpfs にコピーする。コピー量に 2% と 1 MiB を足した値を tmpfs の大きさにし、そこへ起動後の Live 用の 512 MiB を加えた値を initramfs 時点の `MemAvailable` と比べてからコピーを始める。RAM が足りない場合とコピーに失敗した場合は、RAM に置いた分を捨てて媒体から起動する。このときは起動 USB を取り外せない。amd64 の ISO(11b9c16 の CI)を QEMU で起動した実測では、コピー量は 1,400,840 KiB、tmpfs の大きさは 1,429,880 KiB だった。RAM 2,368 MiB 以上ではコピーして IceWM まで起動し、起動後の `MemAvailable` は 2,368 MiB で約 596 MiB、2.5 GiB で約 786 MiB、3 GiB で約 1.26 GiB だった。RAM 2,304 MiB 以下では事前の比較で媒体からの起動に切り替わり、IceWM まで起動した。コピーに失敗した場合の切り替えは `tests/test-toram.sh` で確かめている。
+`toram` では、bootkit の live-boot 部品(`auto/bootkit-toram`)が標準のコピー処理を置き換え、`icewm.module` とそこに書かれた層(基本層・`10-diag`・`10-icewm`・`10-icewm-live`)だけを tmpfs にコピーする。コピー量に 2% と 1 MiB を足した値を tmpfs の大きさにし、そこへ起動後の Live 用の 512 MiB を加えた値を initramfs 時点の `MemAvailable` と比べてからコピーを始める。RAM が足りない場合とコピーに失敗した場合は、RAM に置いた分を捨てて媒体から起動する。このときは起動 USB を取り外せない。amd64 の ISO(11b9c16 の CI)を QEMU で起動した実測では、コピー量は 1,400,840 KiB、tmpfs の大きさは 1,429,880 KiB だった。RAM 2,368 MiB 以上ではコピーして IceWM まで起動し、起動後の `MemAvailable` は 2,368 MiB で約 596 MiB、2.5 GiB で約 786 MiB、3 GiB で約 1.26 GiB だった。RAM 2,304 MiB 以下では事前の比較で媒体からの起動に切り替わり、IceWM まで起動した。その後、Firefox の入った `10-icewm-live` が加わり、コピー量は約 1,468,000 KiB になった。境目の RAM も約 67 MiB 上がる計算(この版では未実測)。コピーに失敗した場合の切り替えは `tests/test-toram.sh` で確かめている。
 
 `Live system, safe mode` は IceWM に `bootkit.safe=1` を加える。udev(機器の検出と初期設定を行う仕組み)が起動する前に、md ソフトウェア RAID の自動組み立てと LVM の自動有効化の規則を無効にする。検出したブロックデバイスとパーティションを `blockdev --setro` で読み取り専用にする。`loop*`・`ram*`・`sr*`・`zram*` は対象外。規則は Live 起動後も残り、あとから接続された機器にも適用する。
 

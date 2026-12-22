@@ -1,0 +1,186 @@
+#!/bin/sh
+# USB に置いた bootkit のファイルを 1 つ探して、DEST へ写す。Live と Debian Installer の両方で使う(BusyBox でも動く書き方)。
+#   使い方: usb-files [--wait 秒] 名前 [DEST]
+#   見つけた場所を標準出力に、理由を標準エラー出力に出す。DEST を省くと場所だけを出す。
+#   終了コード: 0 見つけた、1 どこにもない、2 あったが読めなかった
+# 探す順: Ventoy のデータ区画(device-mapper の VentoyPart)、USB につながった FAT・exFAT の区画。
+# 区画の中では bootkit/<名前>、<名前> の順。どの区画も読み取り専用で開く。
+#
+# /dev/sdX2 などの名前は使わない。Ventoy は ISO を起動するとき、データ区画と VTOYEFI の名前を ISO 用の仮の機器に
+# 差し替える。/sys の区画の番号(major:minor)から機器ファイルを自分で作れば、本物の区画を開ける。
+set -u
+umask 077
+sys=${BOOTKIT_SYS:-/sys}
+dev=${BOOTKIT_DEV:-/dev}
+run=${BOOTKIT_RUN:-/run}
+proc=${BOOTKIT_PROC:-/proc}
+modules=${BOOTKIT_MODULES:-/cdrom/bootkit/modules}
+log() {
+    printf 'bootkit-usb-files: %s\n' "$*" >&2
+}
+wait=0
+if [ "${1:-}" = --wait ]; then
+    wait=${2:?--wait needs seconds}
+    shift 2
+fi
+name=${1:?usage: usb-files [--wait SECONDS] NAME [DEST]}
+dest=${2:-}
+case "$name" in */*) log "bad name: $name"; exit 2 ;; esac
+
+# /run は nodev なので、機器ファイルは /dev に作る。
+work=$(mktemp -d "$run/bootkit-usb-files.XXXXXX") || exit 2
+nodes=$(mktemp -d "$dev/bootkit-usb-files.XXXXXX") || { rmdir "${work:?}"; exit 2; }
+dm=
+mkdir "$work/mnt"
+# trap からも呼ぶ。
+# shellcheck disable=SC2317,SC2329
+close_part() {
+    umount "$work/mnt" 2>/dev/null || :
+    if [ -n "$dm" ]; then
+        dmsetup remove --noudevsync "$dm" >/dev/null 2>&1 || :
+        dm=
+    fi
+}
+# shellcheck disable=SC2317,SC2329
+cleanup() {
+    close_part
+    rm -f "${nodes:?}"/*
+    rmdir "${nodes:?}"
+    rm -f "${work:?}/notes" "${work:?}/sector" "${work:?}/list"
+    rmdir "${work:?}/mnt" "${work:?}" 2>/dev/null || :
+}
+trap cleanup EXIT
+trap 'exit 2' HUP INT TERM
+note() {
+    printf '%s\n' "$*" >> "$work/notes"
+}
+
+# exfat の部品は Debian Installer に無いので、ISO に入れた物(/bootkit/modules)を使う。
+for fs in vfat exfat; do
+    if grep -qw "$fs" "$proc/filesystems" 2>/dev/null; then continue; fi
+    if modprobe "$fs" 2>/dev/null; then continue; fi
+    module=$modules/$(uname -r)/$fs.ko
+    if [ -f "$module" ] && insmod "$module" 2>/dev/null; then continue; fi
+    log "no kernel support for $fs"
+done
+
+make_node() {
+    # shellcheck disable=SC2046
+    set -- $(tr ':' ' ' < "$1/dev")
+    [ "$#" -eq 2 ] || return 1
+    node=$nodes/$1-$2
+    [ -e "$node" ] || mknod "$node" b "$1" "$2" 2>/dev/null
+}
+
+# 試す区画を「/sys の場所」で 1 行に 1 つ並べる。VentoyPart の下にある区画は VentoyPart から読むので飛ばす。
+list_parts() {
+    held=
+    for part in "$sys/class/block"/dm-*; do
+        [ -r "$part/dm/name" ] || continue
+        [ "$(cat "$part/dm/name")" = VentoyPart ] || continue
+        printf '%s\n' "$part"
+        for slave in "$part/slaves"/*; do held="$held ${slave##*/} "; done
+    done
+    for part in "$sys/class/block"/*; do
+        base=${part##*/}
+        case "$base" in dm-*|loop*|md*|ram*|zram*|sr*|'*') continue ;; esac
+        case "$held" in *" $base "*) continue ;; esac
+        case "$(readlink -f "$part")" in */usb[0-9]*/*) ;; *) continue ;; esac
+        # 区画のあるディスクは、ディスク全体としては見ない。
+        whole=
+        for child in "$part/$base"*; do
+            if [ -f "$child/partition" ]; then whole=1; fi
+        done
+        [ -z "$whole" ] || continue
+        printf '%s\n' "$part"
+    done
+}
+
+# 先頭のセクターの印で FAT と exFAT を見分ける(mount を総当たりすると、カーネルの記録に誤りが並ぶ)。
+sector_text() {
+    dd if="$work/sector" bs=1 skip="$1" count=5 2>/dev/null | tr -d '\000'
+}
+fs_type() {
+    dd if="$node" of="$work/sector" bs=512 count=1 2>/dev/null || return 1
+    [ -s "$work/sector" ] || return 1
+    if [ "$(sector_text 3)" = EXFAT ]; then echo exfat; return; fi
+    case "$(sector_text 54)" in FAT12|FAT16) echo vfat; return ;; esac
+    if [ "$(sector_text 82)" = FAT32 ]; then echo vfat; fi
+}
+
+mount_node() {
+    LC_ALL=C mount -t "$type" -o ro,nodev,nosuid,noexec "$node" "$work/mnt"
+}
+held_by_dm() {
+    for holder in "$1/holders"/*; do
+        if [ -e "$holder" ]; then return 0; fi
+    done
+    return 1
+}
+open_part() {
+    error=$(mount_node 2>&1) && return 0
+    # ほかの device-mapper が使っている区画は直接は開けない。同じ区画を指す読み取り専用の機器を足せば開ける。
+    if held_by_dm "$1" && command -v dmsetup >/dev/null 2>&1; then
+        dm=bootkit-usb-$$
+        if dmsetup create "$dm" --readonly --noudevsync \
+            --table "0 $(cat "$1/size") linear $(cat "$1/dev") 0" 2>/dev/null; then
+            for mapped in "$sys/class/block"/dm-*; do
+                [ "$(cat "$mapped/dm/name" 2>/dev/null)" = "$dm" ] || continue
+                if make_node "$mapped" && mount_node 2>/dev/null; then return 0; fi
+            done
+        fi
+        close_part
+    fi
+    note "$2: cannot mount ($type): $(printf '%s' "$error" | tr '\n' ' ')"
+    return 1
+}
+
+copy() {
+    if cat "$1" > "$dest.part" 2>/dev/null &&
+        [ "$(wc -c < "$dest.part")" -eq "$(wc -c < "$1")" ] &&
+        mv "$dest.part" "$dest"; then
+        return 0
+    fi
+    rm -f "$dest.part"
+    return 1
+}
+# 見つけたら 0、なければ 1。あったが読めなければ broken を立てて次の区画へ進む。
+search() {
+    : > "$work/notes"
+    list_parts > "$work/list"
+    [ -s "$work/list" ] || note 'no USB partition'
+    while IFS= read -r part <&3; do
+        label=${part##*/}
+        case "$label" in dm-*) label=$(cat "$part/dm/name") ;; esac
+        if ! make_node "$part"; then note "$label: cannot create a device node"; continue; fi
+        if ! type=$(fs_type); then note "$label: cannot read"; continue; fi
+        if [ -z "$type" ]; then note "$label: not FAT or exFAT"; continue; fi
+        open_part "$part" "$label" || continue
+        for path in "bootkit/$name" "$name"; do
+            [ -f "$work/mnt/$path" ] || continue
+            if [ -z "$dest" ] || copy "$work/mnt/$path"; then
+                printf '%s:/%s\n' "$label" "$path"
+                close_part
+                return 0
+            fi
+            broken=1
+            note "$label: cannot copy /$path"
+        done
+        note "$label: no $name ($type)"
+        close_part
+    done 3< "$work/list"
+    return 1
+}
+
+broken=0
+waited=0
+while :; do
+    if search; then exit 0; fi
+    [ "$waited" -lt "$wait" ] || break
+    sleep 2
+    waited=$((waited + 2))
+done
+log "$name was not found or not readable"
+while IFS= read -r line; do log "  $line"; done < "$work/notes"
+[ "$broken" = 0 ] || exit 2
+exit 1

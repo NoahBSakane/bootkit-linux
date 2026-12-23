@@ -170,6 +170,18 @@ expect LANG en_GB.UTF-8
 expect_formats
 if grep -qx 'de_DE.UTF-8 UTF-8' "$root/etc/locale.gen"; then fail '使わない並べ替えの言語を生成する'; fi
 
+# 置き換えに失敗しても、元の locale.conf を残す。
+make_root
+printf '%s\n' 'LANG=ja_JP.UTF-8' > "$root/etc/locale.conf"
+cp "$root/etc/locale.conf" "$WORK/conf.before"
+mkdir -p "$WORK/failmv"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/failmv/mv"
+chmod +x "$WORK/failmv/mv"
+if PATH="$WORK/failmv:$PATH" sh "$script" "$root" >/dev/null 2>&1; then
+    fail 'locale.conf を置き換えられないのに成功した'
+fi
+cmp "$WORK/conf.before" "$root/etc/locale.conf" || fail '置き換えに失敗したときに locale.conf を失った'
+
 # Live は live-config の後に set-locale を流し、起動引数の既定は en_GB にする。
 grep -q 'locales=en_GB.UTF-8 ' "$HERE/auto/config" || fail 'Live の既定の言語が en_GB でない'
 grep -q 'cp config/includes.installer/usr/lib/bootkit/set-locale config/includes.chroot/usr/lib/bootkit/set-locale' "$HERE/auto/config" ||

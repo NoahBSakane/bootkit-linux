@@ -37,6 +37,7 @@ case "$*" in
     *info*)
         case "$*" in
             */sdc) printf 'ID_SERIAL_SHORT=FIXTURESERIALC\n' ;;
+            */nvme0n1) printf 'ID_SERIAL_SHORT=MIXEDSERIAL\n' ;;
             *) printf 'ID_SERIAL_SHORT=OTHER\n' ;;
         esac
         ;;
@@ -272,6 +273,16 @@ printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 'serial=DUP
 : > "$WORK/calls"
 if sh "$WORK/preseed" matapad 2>/dev/null; then exit 1; fi
 grep -Fx poweroff "$WORK/calls"
+# sysfs の serial と udevadm の ID_SERIAL_SHORT に分かれて同じ値が 2 台に当たる場合も止まる。
+printf 'MIXEDSERIAL\n' > "$WORK/sys/block/sda/device/serial"
+rm "$WORK/sys/block/nvme0n1/device/serial"
+# shellcheck disable=SC2016
+printf 'username=fixture\npassword_hash=$6$salt$%086d\ndisks=%s\n' 0 'serial=MIXEDSERIAL:30:40,nvme0n1:40:50,sdc:50:60' > "$WORK/usb/bootkit-matapad.conf"
+: > "$WORK/calls"
+if sh "$WORK/preseed" matapad 2>/dev/null; then exit 1; fi
+grep -Fx poweroff "$WORK/calls"
+printf 'FIXTURESERIALA\n' > "$WORK/sys/block/sda/device/serial"
+printf 'FIXTURESERIALB\n' > "$WORK/sys/block/nvme0n1/device/serial"
 # 解決できない・2 つの項目が同じディスクになる・区画を指す by-id は止まる。
 ln -s ../../sda1 "$WORK/dev/disk/by-id/ata-FIXTURE_A_LINKPART"
 mkdir -p "$WORK/sys/block/sda1"

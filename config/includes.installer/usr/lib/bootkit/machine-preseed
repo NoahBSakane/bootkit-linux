@@ -46,26 +46,22 @@ resolve_disk() {
             found=
             count=0
             for blk in /sys/block/*; do
-                [ -d "$blk/device" ] || continue
+                [ -d "$blk" ] || continue
                 [ ! -f "$blk/partition" ] || continue
-                [ -f "$blk/device/serial" ] || continue
-                ser=$(cat "$blk/device/serial" 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)
+                name=${blk##*/}
+                case "$name" in loop*|ram*|sr*|zram*|fd*) continue ;; esac
+                ser=
+                if [ -f "$blk/device/serial" ]; then
+                    ser=$(cat "$blk/device/serial" 2>/dev/null | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' | head -n 1)
+                fi
+                if [ -z "$ser" ] && command -v udevadm >/dev/null 2>&1; then
+                    ser=$(udevadm info -q property -n "/dev/$name" 2>/dev/null | sed -n 's/^ID_SERIAL_SHORT=//p' | head -n 1)
+                fi
                 if [ "$ser" = "$want" ]; then
                     count=$((count + 1))
-                    found=${blk##*/}
+                    found=$name
                 fi
             done
-            if [ "$count" -eq 0 ]; then
-                for blk in /sys/block/*; do
-                    [ -d "$blk" ] || continue
-                    [ ! -f "$blk/partition" ] || continue
-                    ser=$(udevadm info -q property -n "/dev/${blk##*/}" 2>/dev/null | sed -n 's/^ID_SERIAL_SHORT=//p' | head -n 1)
-                    if [ "$ser" = "$want" ]; then
-                        count=$((count + 1))
-                        found=${blk##*/}
-                    fi
-                done
-            fi
             [ "$count" -eq 1 ] || abort
             resolved_dev=$found
             return

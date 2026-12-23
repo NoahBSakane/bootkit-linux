@@ -168,7 +168,7 @@ DHCP サーバーのある LAN では、これまでどおり配られた住所�
 - 起動時に任意のスクリプトを実行する `autorun` と、YAML の設定ファイルによる起動時の構成。
 - 配布 ISO を書き換えて道具や設定を足す `sysrescue-customize`。この ISO は、`config/` を変えて作り直す。
 - カーネルの版。SystemRescue 13.02 は 6.18 系で、この ISO は Debian 13 の 6.12 系。新しいハードウェアへの対応は、SystemRescue のほうが新しい場合がある。
-- Secure Boot での起動は未確認。
+- Secure Boot での起動は、amd64 の QEMU(UEFI)の Dynamata 導入で確認した(Live と実機では未確認)。
 
 これらが要るときは、SystemRescue の ISO を別に用意する。
 

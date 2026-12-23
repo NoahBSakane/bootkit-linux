@@ -41,7 +41,8 @@ profile_checks() {
         awk -v f="$f" -v d="$d" -v u="$unit" -v n="${bat##*/}" -v expected="$BATTERY_WH" 'BEGIN {
             if(f !~ /^[0-9]+$/||d !~ /^[0-9]+$/||d<=0) {print n ": N-A: battery health"; exit}
             h=f/d*100; v=h>=70?"GOOD":h>=50?"FAIR":"BAD"
-            printf "%s: %s %.1f%% design %.2f%s (HINT %.2fWh; no cycle rating)\n",n,v,h,d/1e6,u,expected
+            hint=(u=="Wh" && expected>0) ? sprintf("HINT %.2fWh; ",expected) : ""
+            printf "%s: %s %.1f%% design %.2f%s (%sno cycle rating)\n",n,v,h,d/1e6,u,hint
         }'
     done
     [ "$found" = 1 ] || echo 'Battery: N-A: no BAT*'

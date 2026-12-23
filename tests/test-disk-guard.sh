@@ -35,6 +35,10 @@ mk sdo pci0/ata11 468862128 0 "STUB BIT7 BIT2 FAILING"      # ビット7・ビ�
 mk sdp pci0/ata12 468862128 0 "STUB BIT7 BIT4 FAILING"      # ビット7・ビット4・故障ビット
 mk sdq pci0/ata13 468862128 0 "STUB SIGFPE"                 # SIGFPE で終了
 mk sdr pci0/ata14 468862128 0 "STUB SIGXCPU"                # SIGXCPU で終了
+mk sdt pci0/ata15 0 0 "EMPTY SIZE"                         # サイズが読めない
+: > "$T/block/sdt/size"
+mk sdu pci0/ata16 0 0 "MISSING SIZE"                       # サイズがない
+rm "$T/block/sdu/size"
 mkdir -p "$T/dev" "$T/block/sdg/sdg1" && touch "$T/block/sdg/sdg1/partition"
 for d in sde sdf sdg; do truncate -s 2G "$T/dev/$d"; done
 printf 'EFI PART' | dd of="$T/dev/sdf" bs=512 seek=4194303 conv=notrunc 2>/dev/null
@@ -98,6 +102,8 @@ expect "存在しないディスクは通らない" 1 "sda:230:250,sdz:100:200"
 expect "例の MIN・MAX のままでは通らない" 1 "sda:MIN:MAX"
 expect "MIN が空なら通らない" 1 "sda::500"
 expect "MAX が空なら通らない" 1 "sda:100:"
+expect "サイズが読めなければ通らない" 1 "sdt:0:100"
+expect "サイズがなければ通らない" 1 "sdu:0:100"
 expect "1 台でも悪ければ、全体が通らない" 1 "sda:230:250,sdb:900:1100,sdc:900:1100"
 expect "空のディスクは、空の条件で通る" 0 "sde:1:3" --need-empty
 expect "末尾にデータがあれば、空の条件で通らない" 1 "sdf:1:3" --need-empty

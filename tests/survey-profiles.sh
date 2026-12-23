@@ -132,6 +132,17 @@ has "$WORK/hot" 'BAT0: GOOD 75.0%'
 has "$WORK/hot" 'Cooling: BAD-CANDIDATE'
 lacks "$MOCK_LOG" 'stress-ng --cpu'
 echo 24500000 > "$HW_SYSFS/class/power_supply/BAT0/energy_full"
+# charge_* だけの電池では、Wh の HINT を出さない。
+mv "$HW_SYSFS/class/power_supply/BAT0/energy_full" "$WORK/bat-energy-full"
+mv "$HW_SYSFS/class/power_supply/BAT0/energy_full_design" "$WORK/bat-energy-design"
+echo 30000000 > "$HW_SYSFS/class/power_supply/BAT0/charge_full"
+echo 50000000 > "$HW_SYSFS/class/power_supply/BAT0/charge_full_design"
+"$S/survey" --profile edge14-0578 < /dev/null > "$WORK/charge-only"
+has "$WORK/charge-only" 'BAT0: FAIR 60.0% design 50.00Ah (no cycle rating)'
+lacks "$WORK/charge-only" 'HINT 47.52Wh'
+rm "$HW_SYSFS/class/power_supply/BAT0/charge_full" "$HW_SYSFS/class/power_supply/BAT0/charge_full_design"
+mv "$WORK/bat-energy-full" "$HW_SYSFS/class/power_supply/BAT0/energy_full"
+mv "$WORK/bat-energy-design" "$HW_SYSFS/class/power_supply/BAT0/energy_full_design"
 # 期待値と違う G560 は不合格にせず、実測値を更新材料にする。
 echo 'unknown PCI' > "$HW_PROC/pci"
 "$S/survey" --profile g560 < /dev/null > "$WORK/g560-different"
@@ -146,6 +157,7 @@ printf '#!/bin/sh\necho "N-A: sensors missing"\n' > "$WORK/bin/sensors"
 "$S/survey" < /dev/null > "$WORK/generic-summary"
 has "$WORK/generic-summary" '/ generic =='
 has "$WORK/generic-summary" 'Cooling: UNTESTED'
+lacks "$WORK/generic-summary" 'HINT 0.00Wh'
 # 前の節が残したファイルに依存せず、generic の長時間検査を N-A にする。
 rm -f "$HW_PROC/"long-*
 : > "$HW_PROC/long-sda"

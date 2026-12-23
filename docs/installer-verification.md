@@ -95,13 +95,15 @@ CI の amd64 ISO を QEMU(BIOS、仮想ディスクのみ、外への名前解�
 - amd64 BIOS、Calamares(lxqt、ディスク全体を消去、MBR):
   - 導入先の `openvpn`・`rpcbind`・`nfs-client.target` は無効。Calamares 本体と Live 用の部品は無い。
 
-両方の導入先で見つかった、修正していない動作は次のとおり。
+両方の導入先で見つかった、当時修正していない動作は次のとおり。
 
 - `openipmi.service`(diag 層の ipmitool の推奨で入る)が、IPMI の無い機械では起動に失敗し、systemd が degraded になる。
 - d-i の導入先の取得元は ISO(cdrom)だけ。apt-setup の `91security` は apt-mirror-setup が作る一覧を読めずに終了 1 になり、網の有無に関係なくセキュリティ更新の取得元が入らない。Calamares の導入先には網の取得元が入る。
 - d-i の導入先は `LANG=C.UTF-8` になる。基本層の `/etc/locale.conf` に既に `LANG=` があり、preseed の `en_US.UTF-8` が書き込まれない。
 - 時刻を合わせる部品(systemd-timesyncd・chrony)が無い。
 - Calamares の初期値は America/New_York・us 配列。起動すると Live の配列と時刻帯も変わる。導入先に導入の記録が残らない。
+
+このうち `openipmi`・d-i の取得元・`LANG`・Calamares の時刻帯の初期値は、その後に修正した([layers.md](layers.md) の「起動とインストール」を参照)。`systemd-timesyncd` は基本層に入れた([README.md](../README.md) の「時刻」を参照)。
 
 ## 結果(2026-12-22)
 

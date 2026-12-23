@@ -42,6 +42,11 @@ cmp "$WORK/before" "$conf" || fail 'RAID が無いのに書き換えた'
 printf 'ARRAY /dev/md/0 UUID=x\n' > "$scan"
 if MOCK_FAIL=1 run 2>/dev/null; then fail 'mdadm の失敗を無視した'; fi
 cmp "$WORK/before" "$conf" || fail 'mdadm の失敗で書き換えた'
+# 一時ファイルを書けなければ、mdadm.conf を残して失敗する。
+mkdir "$conf.bootkit"
+if run 2>/dev/null; then fail '一時ファイルを書けないのに成功した'; fi
+cmp "$WORK/before" "$conf" || fail '一時ファイルを書けないときに書き換えた'
+rmdir "$conf.bootkit"
 rm "$conf"
 if run 2>/dev/null; then fail 'mdadm.conf が無いのに成功した'; fi
 # finish-install の hook が呼び、失敗しても導入を止めない。

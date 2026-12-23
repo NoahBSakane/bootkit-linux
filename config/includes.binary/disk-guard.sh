@@ -80,7 +80,8 @@ for entry in "$@"; do
 	case "$real" in */usb*) bad "$dev: USB-attached ($real)"; continue ;; esac
 	rem=$(cat "$blk/removable" 2>/dev/null || echo 1)
 	[ "$rem" = 0 ] || { bad "$dev: removable media"; continue; }
-	sectors=$(cat "$blk/size" 2>/dev/null || echo 0)
+	sectors=$(cat "$blk/size" 2>/dev/null)
+	case "$sectors" in ''|*[!0-9]*) bad "$dev: cannot read size"; continue ;; esac
 	gb=$((sectors * 512 / 1000000000))
 	if [ "$gb" -lt "$min" ] || [ "$gb" -gt "$max" ]; then bad "$dev: size ${gb}GB is outside ${min}-${max}GB"; continue; fi
 	model=$(cat "$blk/device/model" 2>/dev/null | sed 's/[[:space:]]*$//')

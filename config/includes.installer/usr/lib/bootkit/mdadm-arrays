@@ -9,9 +9,26 @@ conf=$root/etc/mdadm/mdadm.conf
 [ -f "$conf" ] || { echo "mdadm-arrays: no $conf" >&2; exit 1; }
 scan=$(mdadm --detail --scan) || { echo 'mdadm-arrays: mdadm --detail --scan failed' >&2; exit 1; }
 [ -n "$scan" ] || { echo 'mdadm-arrays: no running arrays' >&2; exit 1; }
-{
+tmp=$conf.bootkit
+rm -f "$tmp" || exit 1
+cp -p "$conf" "$tmp" || exit 1
+if ! {
     grep -v '^ARRAY[[:space:]]' "$conf" || :
     printf '%s\n' "$scan"
-} > "$conf.bootkit" || exit 1
-cat "$conf.bootkit" > "$conf" || exit 1
-rm -f "$conf.bootkit"
+} > "$tmp"; then
+    rm -f "$tmp"
+    exit 1
+fi
+if command -v sync >/dev/null 2>&1; then
+    if ! sync "$tmp"; then
+        rm -f "$tmp"
+        exit 1
+    fi
+fi
+if ! mv -f "$tmp" "$conf"; then
+    rm -f "$tmp"
+    exit 1
+fi
+if command -v sync >/dev/null 2>&1; then
+    sync "${conf%/*}" || exit 1
+fi

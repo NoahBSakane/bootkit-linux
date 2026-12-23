@@ -27,6 +27,8 @@ case "$components" in
     ''|*[!a-z0-9\ -]*) components=$default_components ;;
 esac
 new=$list.bootkit
+tmp=$list.bootkit.perm
+rm -f "$new" "$tmp" || warn 'could not write apt sources'
 {
     if [ -f "$list" ]; then
         sed 's/^\([[:space:]]*deb[[:space:]]\{1,\}cdrom:\)/# \1/' "$list"
@@ -37,10 +39,30 @@ new=$list.bootkit
     printf 'deb http://security.debian.org/debian-security %s-security %s\n' "$codename" "$components"
 } > "$new" || { rm -f "$new"; warn 'could not write apt sources'; }
 if [ -f "$list" ]; then
-    cat "$new" > "$list" || { rm -f "$new"; warn 'could not write apt sources'; }
+    if ! cp -p "$list" "$tmp"; then
+        rm -f "$new" "$tmp"
+        warn 'could not write apt sources'
+    fi
+    if ! cat "$new" > "$tmp"; then
+        rm -f "$new" "$tmp"
+        warn 'could not write apt sources'
+    fi
     rm -f "$new"
+    if command -v sync >/dev/null 2>&1; then
+        if ! sync "$tmp"; then
+            rm -f "$tmp"
+            warn 'could not write apt sources'
+        fi
+    fi
+    if ! mv -f "$tmp" "$list"; then
+        rm -f "$tmp"
+        warn 'could not write apt sources'
+    fi
+    if command -v sync >/dev/null 2>&1; then
+        sync "${list%/*}" || warn 'could not write apt sources'
+    fi
 else
-    mv "$new" "$list" || warn 'could not write apt sources'
+    mv "$new" "$list" || { rm -f "$new"; warn 'could not write apt sources'; }
     chmod 0644 "$list"
 fi
 echo "bootkit: apt sources set to deb.debian.org and security.debian.org ($codename: $components)" >&2

@@ -52,6 +52,17 @@ printf '%s\n' "# $cdrom" 'deb [arch=amd64] https://mirror.example/debian trixie 
 cp "$list" "$WORK/before"
 run
 cmp -s "$list" "$WORK/before" || fail '網の行があるのに書き換えた'
+# 一覧を書き換えられないときは、元の一覧を残して警告する。
+make_target
+printf '%s\n' "$cdrom" > "$list"
+cp "$list" "$WORK/before"
+mkdir -p "$WORK/failcat"
+printf '#!/bin/sh\nexit 1\n' > "$WORK/failcat/cat"
+chmod +x "$WORK/failcat/cat"
+PATH="$WORK/failcat:$PATH" BOOTKIT_TARGET=$target sh "$hook" 2> "$WORK/err" || fail '書き込み失敗で終了状態が 0 でない'
+cmp -s "$list" "$WORK/before" || fail '書き込みに失敗したときに元の一覧が変わった'
+grep -q 'WARNING' "$WORK/err" || fail '書き込み失敗の警告がない'
+
 # 一覧が無ければ作り、既定の区分にする。installer の umask にかかわらず誰でも読める。
 make_target
 (umask 077; run)

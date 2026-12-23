@@ -122,8 +122,7 @@ done
     printf '%s\n' "LANG=$lang" LC_TIME=en_DK.UTF-8 LC_NUMERIC=C.UTF-8 \
         LC_PAPER=en_GB.UTF-8 LC_MEASUREMENT=en_GB.UTF-8 LC_COLLATE=C.UTF-8
 } > "$conf.bootkit"
-rm -f "$conf"
-mv "$conf.bootkit" "$conf"
+mv -f "$conf.bootkit" "$conf"
 chmod 0644 "$conf"
 mkdir -p "$root/etc/default"
 rm -f "$legacy"

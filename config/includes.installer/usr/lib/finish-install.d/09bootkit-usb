@@ -39,7 +39,7 @@ bundle=$target/opt/bootkit-post-bundle
 log=$target/var/log/bootkit-post-bundle.log
 place=$("$lib/usb-files" "$name") || exit 0
 printf 'bootkit: post-install bundle found on %s\n' "$place" >&2
-(umask 077 && : >> "$log") || :
+(umask 077 && : >> "$log" && chmod 0600 "$log") || :
 if (umask 077 && mkdir -p "$bundle") &&
     "$lib/usb-files" "$name" "$bundle/bundle.tar.gz" >&2 &&
     mkdir -p "$target/usr/lib/bootkit" "$target/etc/systemd/system/multi-user.target.wants" &&

@@ -181,7 +181,11 @@ long_checks() {
     pids=
     while IFS= read -r disk; do
         (
-            if ! command -v smartctl >/dev/null 2>&1; then missing smartctl; exit; fi
+            if ! command -v smartctl >/dev/null 2>&1; then
+                : > "$out/before-long-$disk.txt"
+                missing smartctl > "$out/long-$disk.txt"
+                exit
+            fi
             smartctl -l selftest "/dev/$disk" > "$out/before-long-$disk.txt" 2>&1 || :
             if ! smartctl -t long "/dev/$disk" > "$out/long-$disk.txt" 2>&1; then
                 echo 'N-A: SMART long start failed' >> "$out/long-$disk.txt"; exit

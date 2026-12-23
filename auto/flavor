@@ -176,9 +176,9 @@ EOF
 dontChroot: true
 timeout: 60
 script:
-    - command: "/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"
-    - command: "/usr/lib/bootkit/set-locale ${ROOT}"
-    - command: "/usr/lib/bootkit/remove-live-parts ${ROOT}"
+    - command: "-/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"
+    - command: "-/usr/lib/bootkit/set-locale ${ROOT}"
+    - command: "-/usr/lib/bootkit/remove-live-parts ${ROOT}"
 EOF
         cat > config/hooks/live/0250-calamares-live-parts.hook.chroot <<'EOF'
 #!/bin/sh
@@ -245,6 +245,7 @@ awk '
         print "  config: shellprocess-bootkit-live-parts.conf"
         print ""
     }
+    # bootloader-config の後に置く(initramfscfg の直前)。
     $0 == "  - initramfscfg" { print "  - shellprocess@bootkit-live-parts" }
     { print }
 ' "$settings" > "$settings.bootkit"
@@ -301,7 +302,9 @@ else
         current=$(sed -n 's/^XKBLAYOUT="\([^" ]*\)"/\1/p' /etc/default/keyboard)
     fi
     if [ -r "$state_file" ]; then
-        IFS= read -r current < "$state_file"
+        saved=
+        IFS= read -r saved < "$state_file" || :
+        if [ -n "$saved" ]; then current=$saved; fi
     fi
     case "$current" in
         us) layout=jp; keymap=jp106 ;;

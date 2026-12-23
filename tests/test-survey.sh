@@ -173,6 +173,22 @@ fi
 has "$WORK/system" 'ThinkPad TEST'; has "$WORK/system" 'CPU: Fake CPU'
 has "$WORK/system" 'Memory: 8.00 GiB'; has "$WORK/system" 'DDR3'; has "$WORK/system" 'CPU feature aes: YES'
 lacks "$WORK/system" SECRET-SYSTEM-SERIAL
+cp "$HW_PROC/cpuinfo" "$WORK/cpuinfo.x86"
+printf 'processor\t: 0\nFeatures\t: fp asimd aes pmull sha1 sha2 crc32\nCPU implementer\t: 0x41\nCPU part\t: 0xd03\n' > "$HW_PROC/cpuinfo"
+"$S/hw-system" > "$WORK/system-arm64"
+has "$WORK/system-arm64" 'CPU: implementer 0x41 part 0xd03'
+has "$WORK/system-arm64" 'CPU feature aes: YES'; has "$WORK/system-arm64" 'CPU feature pmull: YES'
+lacks "$WORK/system-arm64" 'CPU feature sse4_2'; lacks "$WORK/system-arm64" 'CPU feature vmx'
+cp "$MOCK_LOG" "$WORK/calls.before-arm64"
+"$S/hw-survey" --out "$WORK/arm64-report" > "$WORK/arm64-summary"
+has "$WORK/arm64-summary" 'CPU: implementer 0x41 part 0xd03'
+cp "$WORK/calls.before-arm64" "$MOCK_LOG"
+cp "$WORK/cpuinfo.x86" "$HW_PROC/cpuinfo"
+printf 'processor\t: 0\n' > "$HW_PROC/cpuinfo"
+"$S/hw-system" > "$WORK/system-nofeat"
+has "$WORK/system-nofeat" 'CPU features: N-A'
+lacks "$WORK/system-nofeat" 'CPU feature aes: NO'
+cp "$WORK/cpuinfo.x86" "$HW_PROC/cpuinfo"
 "$S/hw-disks" > "$WORK/disks"
 has "$WORK/disks" 'SanDisk SSD'; has "$WORK/disks" '240.06 GB / 223.57 GiB'
 has "$WORK/disks" 'SATA link: 6.0Gb/s'; has "$WORK/disks" 'SMART health: PASSED'
@@ -214,6 +230,9 @@ STUB
 chmod +x "$WORK/bin/disk-guard.sh"
 sh "$WORK/quoted-command"
 has "$HW_PROC/quoted-expect" "sda:228:252:O'Neil"
+printf '%s\n' 'Model:Revision' > "$HW_SYSFS/block/sda/device/model"
+"$S/disk-guard-suggest" > "$WORK/colon-guard"
+has "$WORK/colon-guard" 'sda:228:252:Model:Revision'
 printf '%s\n' '  SanDisk SSD  ' > "$HW_SYSFS/block/sda/device/model"
 "$S/hw-disk-speed" --mb 128 > "$WORK/speed"
 has "$WORK/speed" 'sda: start 67.11 / middle 67.11 / end 67.11 / mean 67.11 MB/s'
@@ -228,6 +247,9 @@ has "$WORK/speed-fail" 'sda: read error'; has "$WORK/speed-fail" 'sdb: read erro
 has "$WORK/summary" 'ThinkPad TEST'; has "$WORK/summary" 'SN-tail:123456'
 has "$WORK/summary" ' !5=2'; has "$WORK/summary" 'mean 67.11 MB/s'
 has "$WORK/summary" 'NIC eth0:'; has "$WORK/summary" 'BAT0 health: 60.0%'
+has "$WORK/summary" 'CPU: Fake CPU'
+[ "$(grep -c '^BAT0 health:' "$WORK/summary")" = 1 ] || fail '電池の要約行が1行でない'
+if grep -qx 'BAT0' "$WORK/summary"; then fail '電池の要約に名前だけの行がある'; fi
 has "$WORK/summary" "disk-guard.sh --expect"
 n=1
 while [ "$n" -le 45 ]; do

@@ -72,6 +72,16 @@ cmp "$WORK/usb/$name" "$target/opt/bootkit-post-bundle/bundle.tar.gz" || fail '�
     fail '初回起動で走るようになっていない'
 grep -q 'installer: copied the bundle' "$log" || fail '写した記録がない'
 [ "$(find "$log" -perm 600)" ] || fail '記録が root 以外にも見える'
+# 既にある 0644 の記録も狭める。
+round=$((round + 1))
+target=$WORK/target$round
+log=$target/var/log/bootkit-post-bundle.log
+mkdir -p "$target/var/log" "$target/usr/lib"
+: > "$log"; chmod 644 "$log"
+: > "$WORK/calls"
+BOOTKIT_CMDLINE=$WORK/cmdline BOOTKIT_TARGET=$target BOOTKIT_LIB=$WORK/lib BOOTKIT_CONFMODULE=$WORK/confmodule \
+    sh "$hook" > "$WORK/out" 2> "$WORK/err" || fail '既存の記録があると導入を止めた'
+[ "$(find "$log" -perm 600)" ] || fail '既存の記録が root 以外にも見える'
 # Dynamata は自分の名前の束だけを使う。同じ USB に mataPad の束があっても走らせない。
 printf 'quiet bootkit.flavor=dynamata\n' > "$WORK/cmdline"
 run_hook
@@ -107,9 +117,12 @@ echo ran >> "$WORK/ran"; cat data/file; echo problem >&2'
 run_bundle
 [ "$status" = 0 ] && [ "$(cat "$bundle/dir/result")" = ok ] || fail '束が走らない'
 grep -qx payload "$log" && grep -qx problem "$log" || fail '出力が記録に残らない'
-# 2 回目は走らない。
+[ "$(find "$log" -perm 600)" ] || fail '初回起動の記録が root 以外にも見える'
+# 2 回目は走らない。既存の 0644 の記録も狭める。
+chmod 644 "$log"
 run_bundle
 [ "$status" = 0 ] && [ "$(wc -l < "$WORK/ran")" -eq 1 ] || fail '2 回走った'
+[ "$(find "$log" -perm 600)" ] || fail '既存の記録が root 以外にも見える'
 # 失敗は終了コードとともに記録し、やり直さない。
 make_bundle '#!/bin/sh
 exit 7'

@@ -33,12 +33,12 @@ PY
             { echo 'FAIL: LXQt remove-live-parts differs from the installer copy' >&2; exit 1; }
         [ -x "$remover" ] || { echo 'FAIL: LXQt remove-live-parts is not executable' >&2; exit 1; }
         # shellcheck disable=SC2016
-        grep -qx '    - command: "/usr/lib/bootkit/remove-live-parts ${ROOT}"' "$shellconf" ||
+        grep -qx '    - command: "-/usr/lib/bootkit/remove-live-parts ${ROOT}"' "$shellconf" ||
             { echo 'FAIL: shellprocess does not run remove-live-parts on ROOT' >&2; exit 1; }
         # shellcheck disable=SC2016
-        if [ "$(grep -c '^    - command: "/usr/lib/bootkit/' "$shellconf")" != 3 ] ||
-            ! grep -qx '    - command: "/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"' "$shellconf" ||
-            ! grep -qx '    - command: "/usr/lib/bootkit/set-locale ${ROOT}"' "$shellconf"; then
+        if [ "$(grep -c '^    - command: "-/usr/lib/bootkit/' "$shellconf")" != 3 ] ||
+            ! grep -qx '    - command: "-/usr/lib/bootkit/remove-bios-efi-boot ${ROOT}"' "$shellconf" ||
+            ! grep -qx '    - command: "-/usr/lib/bootkit/set-locale ${ROOT}"' "$shellconf"; then
             echo 'FAIL: shellprocess does not run the BIOS cleanup and locale scripts' >&2; exit 1
         fi
         cmp "$HERE/config/includes.installer/usr/lib/bootkit/remove-bios-efi-boot" "$(dirname "$remover")/remove-bios-efi-boot" ||

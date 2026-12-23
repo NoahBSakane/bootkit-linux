@@ -4,7 +4,54 @@
 set -u
 root=${1:?usage: remove-live-parts ROOT}
 [ -d "$root" ] || { echo "remove-live-parts: no such root: $root" >&2; exit 1; }
+case "$root" in
+    /*) root_abs=$root ;;
+    *) tmp=$(pwd -P && printf x) || exit 1; tmp=${tmp%x}; root_abs=${tmp%?}/$root ;;
+esac
+root=$root_abs
+root_path=/
+oldifs=$IFS
+IFS=/
+set -f
+# shellcheck disable=SC2086
+set -- $root_abs
+set +f
+IFS=$oldifs
+for root_part in "$@"; do
+    case "$root_part" in
+        ''|.) continue ;;
+        ..) echo "remove-live-parts: invalid root: $root" >&2; exit 1 ;;
+    esac
+    root_path=$root_path/$root_part
+    if [ -L "$root_path" ]; then
+        echo "remove-live-parts: root is a symlink: $root" >&2
+        exit 1
+    fi
+done
+if [ "$root_path" = / ]; then
+    echo "remove-live-parts: invalid root: $root" >&2
+    exit 1
+fi
 status=0
+# 導入先のルートからたどって途中にシンボリックリンクがあれば、その下は操作しない。
+safe_under_root() {
+    rel=$1
+    parent=${rel%/*}
+    p=$root
+    oldifs=$IFS
+    IFS=/
+    # shellcheck disable=SC2086
+    set -- $parent
+    IFS=$oldifs
+    for part in "$@"; do
+        [ -n "$part" ] || continue
+        p=$p/$part
+        if [ -L "$p" ]; then
+            return 1
+        fi
+    done
+    return 0
+}
 for path in \
     usr/lib/live/boot/9995-bootkit-toram.sh \
     etc/initramfs-tools/scripts/init-top/bootkit-safe \
@@ -30,25 +77,102 @@ for path in \
     etc/ssh/sshd_config.d/00-bootkit-ssh-on.conf \
     usr/lib/bootkit/remove-live-parts
 do
-    rm -f "$root/$path" || status=1
+    if safe_under_root "$path"; then
+        rm -f "$root/$path" || status=1
+    else
+        status=1
+    fi
 done
 # bootkit-safe の initramfs hook が、prereqs に bootkit-safe を足した udev の起動スクリプトを
 # ローカルの上書きとして置く。残すとパッケージの udev の更新を隠すため、その写しだけを消す。
 udev=$root/etc/initramfs-tools/scripts/init-top/udev
-if [ -f "$udev" ] && grep -q '^PREREQS=".*bootkit-safe.*"$' "$udev"; then
-    rm -f "$udev" || status=1
+if [ -L "$udev" ]; then
+    status=1
+elif safe_under_root etc/initramfs-tools/scripts/init-top/udev && [ -f "$udev" ]; then
+    grep -q '^PREREQS=".*bootkit-safe.*"$' "$udev"
+    rc=$?
+    if [ "$rc" -eq 0 ]; then
+        rm -f "$udev" || status=1
+    elif [ "$rc" -gt 1 ]; then
+        status=1
+    fi
 fi
 # Debian Installer は起動引数の bootkit.flavor= をモジュールの引数と見なし、
 # modprobe.d/local.conf に「options bootkit ...」として写す。その行を消し、
 # installer が書いた見出しだけが残ったらファイルごと消す。
 conf=$root/etc/modprobe.d/local.conf
-if [ -f "$conf" ] && grep -q '^options bootkit ' "$conf"; then
-    grep -v '^options bootkit ' "$conf" > "$conf.bootkit"
-    if grep -qv -e '^#' -e '^$' "$conf.bootkit"; then
-        cat "$conf.bootkit" > "$conf" || status=1
-        rm -f "$conf.bootkit"
+has_bootkit=0
+if [ -L "$root/etc" ] || [ -L "$root/etc/modprobe.d" ] || [ -L "$conf" ]; then
+    status=1
+elif [ -f "$conf" ]; then
+    grep -q '^options bootkit ' "$conf"
+    rc=$?
+    if [ "$rc" -gt 1 ]; then
+        status=1
+    elif [ "$rc" -eq 0 ]; then
+        has_bootkit=1
+    fi
+fi
+if [ "$has_bootkit" = 1 ]; then
+    tmp=$conf.bootkit
+    rcfile=$conf.bootkit.rc
+    dir=${conf%/*}
+    if ! rm -f "$tmp" "$rcfile"; then
+        status=1
     else
-        rm -f "$conf" "$conf.bootkit" || status=1
+        lines=$(grep -vc '^options bootkit ' "$conf")
+        rc=$?
+        if [ "$rc" -gt 1 ]; then
+            rm -f "$tmp" "$rcfile"
+            status=1
+        elif ! cp -p "$conf" "$tmp"; then
+            rm -f "$tmp" "$rcfile"
+            status=1
+        elif ! { grep -v '^options bootkit ' "$conf"; echo $? > "$rcfile"; } | cat > "$tmp"; then
+            rm -f "$tmp" "$rcfile"
+            status=1
+        else
+            count=$(wc -l < "$tmp")
+            wc_rc=$?
+            grep_rc=$(cat "$rcfile")
+            cat_rc=$?
+            rm -f "$rcfile"
+            if [ "$wc_rc" -ne 0 ] || [ "$cat_rc" -ne 0 ] || [ "${grep_rc:-2}" -gt 1 ] || [ "$count" -ne "$lines" ]; then
+                rm -f "$tmp"
+                status=1
+            else
+                grep -qv -e '^#' -e '^$' "$tmp"
+                rc=$?
+                if [ "$rc" -eq 0 ]; then
+                    synced=1
+                    if command -v sync >/dev/null 2>&1; then
+                        if ! sync "$tmp"; then
+                            synced=0
+                        fi
+                    fi
+                    if [ "$synced" -eq 0 ]; then
+                        rm -f "$tmp"
+                        status=1
+                    elif ! mv -f "$tmp" "$conf"; then
+                        rm -f "$tmp"
+                        status=1
+                    elif command -v sync >/dev/null 2>&1; then
+                        sync "$dir" || status=1
+                    fi
+                elif [ "$rc" -eq 1 ]; then
+                    if rm -f "$conf" "$tmp"; then
+                        if command -v sync >/dev/null 2>&1; then
+                            sync "$dir" || status=1
+                        fi
+                    else
+                        status=1
+                    fi
+                else
+                    rm -f "$tmp"
+                    status=1
+                fi
+            fi
+        fi
     fi
 fi
 # 診断の層の openvpn・rpcbind・nfs-common は、パッケージの導入時に自動起動が有効になる。
@@ -61,13 +185,19 @@ for path in \
     multi-user.target.wants/nfs-client.target \
     remote-fs.target.wants/nfs-client.target
 do
-    rm -f "$root/etc/systemd/system/$path" || status=1
+    if safe_under_root "etc/systemd/system/$path"; then
+        rm -f "$root/etc/systemd/system/$path" || status=1
+    else
+        status=1
+    fi
 done
 # 空になったディレクトリだけを消す。
 # Calamares の導入先では live-boot と live-config を消した後に、bootkit の部品を消した usr/lib/live の空の
 # ディレクトリが残る。
 for dir in etc/systemd/system/getty@tty1.service.d etc/calamares/modules etc/calamares usr/lib/bootkit \
     usr/lib/live/boot usr/lib/live/config usr/lib/live; do
-    rmdir "$root/$dir" 2>/dev/null || :
+    if safe_under_root "$dir"; then
+        rmdir "$root/$dir" 2>/dev/null || :
+    fi
 done
 exit "$status"

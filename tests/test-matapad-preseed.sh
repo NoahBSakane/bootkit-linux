@@ -58,7 +58,7 @@ printf 'mdadm %s\n' "$*" >> "$WORK/calls"
 STUB
 cat > "$WORK/bin/debconf-set-selections" <<'STUB'
 #!/bin/sh
-cmp "$1" "$WORK/cdrom/preseed-matapad-raid1.cfg"
+cmp "$1" "$WORK/cdrom/preseed-matapad-raid1.cfg" || exit 1
 printf 'recipe\n' >> "$WORK/calls"
 STUB
 cat > "$media/disk-guard.sh" <<'STUB'

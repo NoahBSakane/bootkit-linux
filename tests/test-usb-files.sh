@@ -49,7 +49,7 @@ ventoy_view() {
     dm dm-0 253:0 ventoy
     dm dm-1 253:1 VentoyPart
     for n in 0 1; do
-        ln -s "../../../../class/block/sdd1" "$WORK/sys/devices/virtual/block/dm-$n/slaves/sdd1"
+        ln -s "../../../../../class/block/sdd1" "$WORK/sys/devices/virtual/block/dm-$n/slaves/sdd1"
         ln -s "../../../../../../../class/block/dm-$n" "$WORK/sys/devices/pci0/usb2/2-1/sdd/sdd1/holders/dm-$n"
     done
     : > "$WORK/busy/8-49"
@@ -84,6 +84,7 @@ printf 'dmsetup %s\n' "$*" >> "$WORK/calls"
 entry=$WORK/sys/class/block/dm-9
 case "$1" in
     create)
+        [ "${DM_CREATE_FAIL:-0}" != 1 ] || exit 1
         [ "$3 $4 $5" = '--readonly --noudevsync --table' ] || exit 1
         # shellcheck disable=SC2086
         set -- "$2" $6
@@ -145,6 +146,16 @@ run "$name" "$WORK/dest"
 [ "$status" = 0 ] && [ "$(cat "$WORK/dest")" = 'from data' ] || fail '使用中のデータ区画を読めない'
 grep -q '^dmsetup create bootkit-usb-[0-9]* --readonly --noudevsync --table 0 2048 linear 8:49 0$' "$WORK/calls" || fail '足した機器の指定が違う'
 grep -q '^dmsetup remove' "$WORK/calls" || fail '足した機器を外していない'
+# 作成に失敗したら、同じ名前のほかの機器を外さない。
+ventoy_view
+rm -r "$WORK/sys/class/block/dm-1" "$WORK/sys/devices/virtual/block/dm-1"
+mkdir "$WORK/tree/8-49/bootkit"
+printf 'from data\n' > "$WORK/tree/8-49/bootkit/$name"
+export DM_CREATE_FAIL=1
+run "$name" "$WORK/dest"
+[ "$status" = 1 ] || fail '作成に失敗したときの終了コード'
+if grep -q '^dmsetup remove' "$WORK/calls"; then fail '作成に失敗した機器を外そうとした'; fi
+unset DM_CREATE_FAIL
 # どこにも無いときは 1 で終わり、見た区画を記録する。
 ventoy_view
 run "$name" "$WORK/dest"

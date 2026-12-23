@@ -18,7 +18,7 @@ for number in "$limit" "$part_bytes"; do
     [ "$number" -gt 0 ] || die 'Size limits must be positive integers'
 done
 [ "$limit" -le 2147483648 ] || die 'Release limit exceeds 2 GiB'
-[ "$part_bytes" -le "$limit" ] || die 'Part size exceeds release limit'
+[ "$part_bytes" -lt "$limit" ] || die 'Part size must be under release limit'
 [ "$part_bytes" -le 1992294400 ] || die 'Part size exceeds 1900 MiB'
 mkdir "$output"
 output=$(cd "$output" && pwd)
@@ -38,7 +38,7 @@ for iso in "$input"/*/*.iso; do
     digest=$(sha256sum "$iso")
     printf '%s  %s\n' "${digest%% *}" "$name" >> "$output/SHA256SUMS"
     size=$(wc -c < "$iso")
-    if [ "$size" -gt "$limit" ]; then
+    if [ "$size" -ge "$limit" ]; then
         [ "$size" -le "$((part_bytes * 100))" ] || die 'Two-digit part suffixes are insufficient'
         if [ "$part_bytes" -eq 1992294400 ]; then
             split -b 1900M -d -a 2 "$iso" "$output/$name.part"
@@ -53,7 +53,7 @@ for iso in "$input"/*/*.iso; do
 done
 [ "$count" -eq 2 ] || die 'Expected exactly two ISO artifacts (amd64 and arm64)'
 for asset in "$output"/*; do
-    [ "$(wc -c < "$asset")" -le "$limit" ] || die "Oversized asset: $asset"
+    [ "$(wc -c < "$asset")" -lt "$limit" ] || die "Oversized asset: $asset"
 done
 
 cat > "$notes" <<EOF
@@ -64,14 +64,14 @@ cat > "$notes" <<EOF
 - icewm: 診断ツールに軽量な IceWM を追加。
 
 amd64 と arm64 の ISO を1つずつ用意しています。各 ISO の起動メニューで選択し、既定は icewm です。
-Debian Installer の Start installer は、選んだフレーバー(cli・icewm・lxqt)の Live と同じ層をオフラインで導入します。
+Debian Installer の Start installer は、選んだフレーバー(cli・icewm・lxqt)の通常導入(基本層・diag 層と、GUI フレーバーでは選択した GUI 層)と同じ層をオフラインでコピーします。Live 専用の層は写しません。
 mataPad (RAID 1) は基本層に mataPad 用の IceWM 層と storage 層(Cockpit など)を重ねて導入します。
 Dynamata (single disk) は同じ IceWM 層と dynamata 層を重ね、内蔵ディスク 1 台に導入します。
 lxqt の Live からは Calamares でも導入できます。
 
 ## ダウンロードと検証
 
-2 GiB (2147483648 バイト)を超える ISO は、1 ファイル最大 1900 MiB に分割しています。
+2 GiB (2147483648 バイト)以上の ISO は、1 ファイル最大 1900 MiB に分割しています。
 必要な ISO の part ファイルをすべて同じディレクトリへ保存し、番号順に結合してください。
 以下の「<名前>」は、ダウンロードした ISO の名前(拡張子の手前まで)に置き換えます。
 

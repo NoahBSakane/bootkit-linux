@@ -39,7 +39,7 @@ wipe=<yes か no。省略すると no>
 | UEFI | EFI システムパーティション 538 MB | ext4 の `/`(残り全部) | swap 4096 MB |
 | BIOS(CSM) | BIOS boot 2 MB | ext4 の `/`(残り全部) | swap 4096 MB |
 
-UEFI では署名付きの GRUB と shim を入れるので、Secure Boot は有効のままでよい。前の OS の起動項目が本体に残っていても起動できるよう、GRUB は既定の場所(`EFI/BOOT/BOOTX64.EFI`)にも置く。
+UEFI では署名付きの GRUB と shim を入れるので、Secure Boot は有効のままでよい。前の OS の起動項目が本体に残っていても起動できるよう、GRUB は既定の場所(amd64 は `EFI/BOOT/BOOTX64.EFI`、arm64 は `EFI/BOOT/BOOTAA64.EFI`)にも置く。
 
 ## 導入先の構成
 

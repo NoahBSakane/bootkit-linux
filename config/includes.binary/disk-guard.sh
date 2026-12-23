@@ -63,12 +63,15 @@ IFS=,
 set -- $EXPECT
 IFS=$IFS_SAVE
 for entry in "$@"; do
+	case "$entry" in
+		*:*:*) ;;
+		*) bad "bad entry: $entry"; continue ;;
+	esac
 	dev=${entry%%:*}
 	rest=${entry#*:}
 	min=${rest%%:*}
 	rest=${rest#*:}
 	max=${rest%%:*}
-	[ "$dev" != "$entry" ] || { bad "bad entry: $entry"; continue; }
 	case "$min" in *[!0-9]* | "") bad "$dev: MIN/MAX must be numbers (got '$min' '$max')"; continue ;; esac
 	case "$max" in *[!0-9]* | "") bad "$dev: MIN/MAX must be numbers (got '$min' '$max')"; continue ;; esac
 	blk="$SYSFS/block/$dev"
@@ -112,20 +115,36 @@ for entry in "$@"; do
 		$SMARTCTL -H -A "$DEV/$dev" > /dev/null 2>&1
 		rc=$?
 		# 終了コードのビット: 3 は健康状態が FAILING、4 は事前故障の属性が今しきい値以下。
-		if [ $((rc & 24)) -ne 0 ]; then
-			if [ "$SMART_WARN_ONLY" = 1 ]; then
-				echo "disk-guard: WARNING: $dev: SMART reports a failing disk (smartctl exit $rc)" >&2
-				smart="smart=FAILING "
-			else
-				bad "$dev: SMART reports a failing disk (smartctl exit $rc)"; continue
-			fi
-		elif [ $((rc & 7)) -ne 0 ]; then
-			smart="smart=unreadable "
-		elif [ "$rc" -ne 0 ]; then
-			smart="smart=ok(past-errors:$rc) "
-		else
-			smart="smart=ok "
-		fi
+		# ビット0(引数の誤り)が立つと smartctl はすぐ終わり、ほかのビットと同時に立たない。
+		# よって 126 と奇数は smartctl が検査していないもの(実行できない・シグナル終了)として
+		# 読めない扱いにする。偶数だけをビット列として見て、ビット 3・4 が立てば故障にする。
+		# ただし 136(SIGFPE)・140(SIGUSR2)・152(SIGXCPU)など、128 以上のシグナル終了は
+		# ビット7を含む故障コードと同じ値になる。シェルからは区別できないため、偶数で
+		# ビット3・4が立つ場合は安全側で故障として扱う(奇数のシグナル終了は読めない扱い)。
+		case "$rc" in
+			126|*[13579]) smart="smart=unreadable " ;;
+			*)
+				if [ $((rc & 24)) -ne 0 ]; then
+					if [ "$rc" -ge 128 ]; then
+						reason="smartctl exit $rc (failure bits or signal)"
+					else
+						reason="smartctl exit $rc"
+					fi
+					if [ "$SMART_WARN_ONLY" = 1 ]; then
+						echo "disk-guard: WARNING: $dev: SMART reports a failing disk ($reason)" >&2
+						smart="smart=FAILING "
+					else
+						bad "$dev: SMART reports a failing disk ($reason)"; continue
+					fi
+				elif [ $((rc & 7)) -ne 0 ]; then
+					smart="smart=unreadable "
+				elif [ "$rc" -ne 0 ]; then
+					smart="smart=ok(past-errors:$rc) "
+				else
+					smart="smart=ok "
+				fi
+				;;
+		esac
 	fi
 	echo "disk-guard: OK: $dev ${gb}GB model='${model}' ${smart}$(echo "$real" | sed 's|.*/devices/||' | cut -c1-60)" >&2
 done

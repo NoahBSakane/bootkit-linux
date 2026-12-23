@@ -77,7 +77,7 @@ amd64 の起動メニューにある `Hardware survey: generic, auto`、`Hardwar
 
 アーキテクチャごとに1つの ISO(`bootkit-linux-amd64.iso`・`bootkit-linux-arm64.iso`)を作り、起動メニューの `module=cli`・`module=icewm`・`module=lxqt` で選ぶ。既定は IceWM。基本層の `filesystem.squashfs` に diag 層を重ね、IceWM と LXQt は各 GUI 層を追加する。[層構成と検証条件](docs/layers.md)を参照。
 
-Debian Installer の `Start installer` で選ぶ cli・icewm・lxqt は、対応する Live と同じ構成をオフラインでコピーする。`bootkit.flavor` の指定なしでは基本層と diag 層をコピーする。LXQt の Calamares も基本層、diag 層、LXQt 層の順に展開する。
+Debian Installer の `Start installer` で選ぶ cli・icewm・lxqt は、対応する通常導入(基本層・diag 層と、GUI フレーバーでは選択した GUI 層)と同じ層をオフラインでコピーする。Live 専用の `10-<名前>-live` 層は写さない。`bootkit.flavor` の指定なしでは基本層と diag 層をコピーする。LXQt の Calamares も基本層、diag 層、LXQt 層の順に展開する。
 
 Live だけで使う物(IceWM の Firefox、直結用の mDNS)は `10-<名前>-live` の層に分け、Live でだけ重ねる。導入先には写さない。
 
@@ -140,7 +140,7 @@ DHCP サーバーのある LAN では、これまでどおり配られた住所�
 
 ## 起動画面の画像
 
-起動メニューの画像(`config/bootloaders/splash.svg`)は、Debian の live-build の標準の画像(ヘルメットと文字の配置)に、Tux(Linux のペンギン)を重ねたもの。ビルド時に、`rsvg-convert` が日時・カーネルの版などの文字を埋めて PNG にする。日時は日本時間(JST)で表示する。Tux の画像は、Larry Ewing、Simon Budig、Garrett LeSage の作品で、Larry Ewing(`lewing@isc.tamu.edu`)と The GIMP への謝辞を付ければ、使用・改変できる。
+起動メニューの画像(`config/bootloaders/splash.svg`)は、Debian の live-build の標準の画像(ヘルメットと文字の配置)に、Tux(Linux のペンギン)を重ねたもの。ビルド時に、`rsvg-convert` が日時・カーネルの版などの文字を埋めて PNG にする。日時は CI(`TZ=Asia/Tokyo`)では日本時間(JST)で表示する。手元のビルドではビルド環境の TZ に従い、`SOURCE_DATE_EPOCH` を設定した場合は UTC になる。Tux の画像は、Larry Ewing、Simon Budig、Garrett LeSage の作品で、Larry Ewing(`lewing@isc.tamu.edu`)と The GIMP への謝辞を付ければ、使用・改変できる。
 
 ## 起動メニュー
 
@@ -188,7 +188,7 @@ GitHub の Actions の `build-iso` を対象の枝を指定して手動で実行
 
 手動の場合は Actions の `release` で、既存タグを `tag` に指定する。`dry_run` は既定で true で、公開予定の添付ファイル名・サイズ・SHA-256 と本文をログへ表示し、Release は作らない。公開する場合は `dry_run` を false にし、正式リリースにする場合は `prerelease` も false にする(既定は true)。
 
-2 GiB (2147483648 バイト)を超える ISO は、最大 1900 MiB の `bootkit-linux-<arch>.iso.part00`、`part01` などに分割する。必要な ISO の全 part ファイルと `SHA256SUMS`・`SHA256SUMS.parts` を同じディレクトリへ保存し、次の順で検証・結合する。`<名前>` は `bootkit-linux-amd64` などに置き換える。
+2 GiB (2147483648 バイト)以上の ISO は、最大 1900 MiB の `bootkit-linux-<arch>.iso.part00`、`part01` などに分割する。必要な ISO の全 part ファイルと `SHA256SUMS`・`SHA256SUMS.parts` を同じディレクトリへ保存し、次の順で検証・結合する。`<名前>` は `bootkit-linux-amd64` などに置き換える。
 
 ```sh
 sha256sum --ignore-missing -c SHA256SUMS.parts
@@ -196,7 +196,7 @@ cat <名前>.iso.part* > <名前>.iso
 sha256sum --ignore-missing -c SHA256SUMS
 ```
 
-`SHA256SUMS` は完全な ISO、`SHA256SUMS.parts` は各 part ファイルのチェックサム。使う ISO と全 part ファイルが検証結果で `OK` になることを確かめる。上限以下の ISO は分割されず、`SHA256SUMS` でそのまま検証できる。macOS では `shasum -a 256 -c` を使い、必要なファイルの行だけをチェックサム一覧から選ぶ。Release 本文にはビルドしたコミットと `build-iso` の実行へのリンクも載せる。
+`SHA256SUMS` は完全な ISO、`SHA256SUMS.parts` は各 part ファイルのチェックサム。使う ISO と全 part ファイルが検証結果で `OK` になることを確かめる。2 GiB 未満の ISO は分割されず、`SHA256SUMS` でそのまま検証できる。macOS では `shasum -a 256 -c` を使い、必要なファイルの行だけをチェックサム一覧から選ぶ。Release 本文にはビルドしたコミットと `build-iso` の実行へのリンクも載せる。
 
 ## QEMU での起動試験
 

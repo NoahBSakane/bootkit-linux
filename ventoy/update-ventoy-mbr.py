@@ -31,7 +31,13 @@ def read_at(f, off, n):
 
 def write_at(f, off, data):
     f.seek(off)
-    f.write(data)
+    view = memoryview(data)
+    done = 0
+    while done < len(view):
+        n = f.write(view[done:])
+        if n is None or n <= 0:
+            die(f"書き込みが進まない: offset={off + done} 残り={len(view) - done}")
+        done += n
 
 
 # ---- 最小の FAT12/16 リーダー(VTOYEFI の中のファイルの有無と version の読み取り用) ----
@@ -139,6 +145,25 @@ def sha(b):
     return hashlib.sha256(b).hexdigest()
 
 
+def backup_file(path, data):
+    try:
+        with open(path, "wb") as f:
+            n = f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+    except OSError as e:
+        die(f"退避の書き込みに失敗: {path}: {e}")
+    if n != len(data):
+        die(f"退避の書き込みが短い: {path} 要求={len(data)} 実際={n}")
+    try:
+        with open(path, "rb") as f:
+            back = f.read()
+    except OSError as e:
+        die(f"退避の読み戻しに失敗: {path}: {e}")
+    if back != data:
+        die(f"退避の読み戻しが一致しない: {path}")
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ventoy-dir", required=True)
@@ -196,12 +221,57 @@ def main():
     if not a.apply:
         print(f"(--apply が無いので書き込まない。退避先の予定: {bdir})")
         return
-    os.makedirs(bdir, exist_ok=False)
-    open(os.path.join(bdir, "first-1MiB.bin"), "wb").write(head)
-    open(os.path.join(bdir, "p2-32MiB.bin"), "wb").write(p2)
-    json.dump({"target": a.target, "oldver": oldver, "newver": newver, "p2_start": p2_start,
-               "sha256_first_1MiB": sha(head), "sha256_p2": sha(p2)}, open(os.path.join(bdir, "meta.json"), "w"))
-    print("退避:", bdir)
+    check = bdir.rstrip(os.sep) or os.sep
+    if '..' in check.split(os.sep):
+        die(f"退避フォルダを作れない: {bdir}: '..' を含むパス")
+    p = os.sep if check.startswith(os.sep) else '.'
+    for part in check.split(os.sep):
+        if part in ('', '.'):
+            continue
+        p = os.path.join(p, part)
+        if os.path.islink(p) and not os.path.exists(p):
+            die(f"退避フォルダを作れない: {bdir}: 壊れたシンボリックリンク")
+        if os.path.exists(p) and not os.path.isdir(p):
+            die(f"退避フォルダを作れない: {bdir}: ディレクトリではない親がある")
+    if os.path.islink(check):
+        die(f"退避フォルダを作れない: {bdir}: シンボリックリンク")
+    resolved = os.path.realpath(bdir)
+    missing = []
+    p = resolved
+    while not os.path.exists(p):
+        missing.append(p)
+        up = os.path.dirname(p)
+        if up == p:
+            break
+        p = up
+    try:
+        os.makedirs(resolved, exist_ok=False)
+    except OSError as e:
+        die(f"退避フォルダを作れない: {bdir}: {e}")
+    for d in reversed(missing):
+        parent = os.path.dirname(d)
+        try:
+            pfd = os.open(parent, os.O_RDONLY)
+            try:
+                os.fsync(pfd)
+            finally:
+                os.close(pfd)
+        except OSError as e:
+            die(f"退避フォルダの親の fsync に失敗: {parent}: {e}")
+    backup_file(os.path.join(resolved, "first-1MiB.bin"), head)
+    backup_file(os.path.join(resolved, "p2-32MiB.bin"), p2)
+    meta = {"target": a.target, "oldver": oldver, "newver": newver, "p2_start": p2_start,
+            "sha256_first_1MiB": sha(head), "sha256_p2": sha(p2)}
+    backup_file(os.path.join(resolved, "meta.json"), json.dumps(meta).encode("utf-8"))
+    try:
+        dfd = os.open(resolved, os.O_RDONLY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except OSError as e:
+        die(f"退避フォルダの fsync に失敗: {resolved}: {e}")
+    print("退避:", resolved)
 
     uuid = head[384:400]
     rsv = head[2040 * SECTOR:2048 * SECTOR]

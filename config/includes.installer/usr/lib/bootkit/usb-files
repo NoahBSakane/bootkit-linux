@@ -121,9 +121,10 @@ open_part() {
     error=$(mount_node 2>&1) && return 0
     # ほかの device-mapper が使っている区画は直接は開けない。同じ区画を指す読み取り専用の機器を足せば開ける。
     if held_by_dm "$1" && command -v dmsetup >/dev/null 2>&1; then
-        dm=bootkit-usb-$$
-        if dmsetup create "$dm" --readonly --noudevsync \
+        dm_name=bootkit-usb-$$
+        if dmsetup create "$dm_name" --readonly --noudevsync \
             --table "0 $(cat "$1/size") linear $(cat "$1/dev") 0" 2>/dev/null; then
+            dm=$dm_name
             for mapped in "$sys/class/block"/dm-*; do
                 [ "$(cat "$mapped/dm/name" 2>/dev/null)" = "$dm" ] || continue
                 if make_node "$mapped" && mount_node 2>/dev/null; then return 0; fi

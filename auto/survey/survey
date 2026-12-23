@@ -32,7 +32,7 @@ dmi() {
 product=$(dmi system-product-name product_name)
 version=$(dmi system-version product_version)
 family=$(dmi system-family product_family)
-cpu=$(awk -F ': *' '/^(model name|Hardware)[[:space:]]*:/ {print $2; exit}' "$HW_PROC/cpuinfo" 2>/dev/null)
+cpu=$(cpu_model "$HW_PROC/cpuinfo")
 if [ -z "$profile" ]; then
     case "$product / $version / $family" in
         0578*) profile=edge14-0578 ;;

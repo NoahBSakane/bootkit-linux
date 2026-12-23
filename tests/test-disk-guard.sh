@@ -2,9 +2,18 @@
 # disk-guard.sh の試験。偽の sysfs と偽のディスクを作り、通る場合と、通らない場合(USB・取り外し可能・容量・存在・数字でない指定・
 # 空でない・mataPad の区画でない・SMART の異常)を確かめる。型番は照合しない。
 set -u
-HERE="$(cd "$(dirname "$0")/.." && pwd)"
+ulimit -c 0 2>/dev/null || :
+HERE="$(CDPATH='' cd -- "$(dirname "$0")/.." && pwd)" || exit 1
 GUARD="${GUARD:-$HERE/config/includes.binary/disk-guard.sh}"
+case "$GUARD" in
+    /*) ;;
+    *)
+        dir=$(CDPATH='' cd -- "$(dirname "$GUARD")" && pwd) || exit 1
+        GUARD="$dir/$(basename "$GUARD")"
+        ;;
+esac
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+cd "$T" || exit 1
 pass=0; failn=0
 mk() { # name path sectors removable model
   mkdir -p "$T/devices/$2/block/$1/device"
@@ -18,6 +27,14 @@ mk sdd pci0/ata3 1953525168 1 "REMOVABLE HDD"             # 取り外し可能�
 mk sde pci0/ata4 4194304 0 "TOSHIBA MQ01ABD100"             # 2 GiB の空のディスク(偽物は小さくする)
 mk sdf pci0/ata5 4194304 0 "TOSHIBA MQ01ABD100"             # 2 GiB の、末尾に GPT の控えがあるディスク
 mk sdg pci0/ata6 4194304 0 "TOSHIBA MQ01ABD100"             # 2 GiB の、区画があるディスク
+mk sdk pci0/ata7 468862128 0 "STUB 126"                     # smartctl を実行できない
+mk sdl pci0/ata8 468862128 0 "STUB 127"                     # smartctl を実行できない
+mk sdm pci0/ata9 468862128 0 "STUB SIGNAL"                  # smartctl がシグナルで終了
+mk sdn pci0/ata10 468862128 0 "STUB BIT7 FAILING"           # ビット7 と故障ビット
+mk sdo pci0/ata11 468862128 0 "STUB BIT7 BIT2 FAILING"      # ビット7・ビット2・故障ビット
+mk sdp pci0/ata12 468862128 0 "STUB BIT7 BIT4 FAILING"      # ビット7・ビット4・故障ビット
+mk sdq pci0/ata13 468862128 0 "STUB SIGFPE"                 # SIGFPE で終了
+mk sdr pci0/ata14 468862128 0 "STUB SIGXCPU"                # SIGXCPU で終了
 mkdir -p "$T/dev" "$T/block/sdg/sdg1" && touch "$T/block/sdg/sdg1/partition"
 for d in sde sdf sdg; do truncate -s 2G "$T/dev/$d"; done
 printf 'EFI PART' | dd of="$T/dev/sdf" bs=512 seek=4194303 conv=notrunc 2>/dev/null
@@ -47,6 +64,14 @@ case "$d" in
   */sde) exit 2 ;;        # 読めない(USB の橋渡しや仮想ディスク)
   */sdh) exit 8 ;;        # 健康状態が FAILING
   */sdi) exit 16 ;;       # 事前故障の属性が今しきい値以下
+  */sdk) exit 126 ;;
+  */sdl) exit 127 ;;
+  */sdm) kill -TERM $$ ;;
+  */sdn) exit 136 ;;
+  */sdo) exit 140 ;;
+  */sdp) exit 152 ;;
+  */sdq) kill -8 $$ ;;
+  */sdr) kill -24 $$ ;;
   *) exit 0 ;;
 esac
 STUB
@@ -67,6 +92,7 @@ expect "取り外し可能の印があれば通らない" 1 "sdd:900:1100"
 expect "容量が下限未満なら通らない" 1 "sda:300:400"
 expect "容量が上限を超えれば通らない" 1 "sdb:100:500"
 expect "型番は照合しない(違う型番でも通る)" 0 "sda:230:250:Hitachi"
+expect "型番にコロンがあっても通る" 0 "sda:230:250:Model:Revision"
 expect "型番を書かなくても通る" 0 "sde:1:3"
 expect "存在しないディスクは通らない" 1 "sda:230:250,sdz:100:200"
 expect "例の MIN・MAX のままでは通らない" 1 "sda:MIN:MAX"
@@ -86,10 +112,23 @@ expect "SMART が正常・過去の記録だけ・読めないなら通る" 0 "s
 expect "SMART が FAILING なら通らない" 1 "sdh:230:250" --smartctl bootkit-test-smartctl
 expect "事前故障の属性がしきい値以下なら通らない" 1 "sdi:230:250" --smartctl bootkit-test-smartctl
 expect "入れ直しでは SMART の異常を表示だけして通す" 0 "sdh:230:250" --os-layout --smartctl bootkit-test-smartctl --smart-warn-only
+expect "SMART のコマンドを実行できなければ(126)通る" 0 "sdk:230:250" --smartctl bootkit-test-smartctl
+expect "SMART のコマンドを実行できなければ(127)通る" 0 "sdl:230:250" --smartctl bootkit-test-smartctl
+expect "SMART がシグナルで終了したら通る" 0 "sdm:230:250" --smartctl bootkit-test-smartctl
+expect "SMART のビット7と故障ビットが重なれば通さない" 1 "sdn:230:250" --smartctl bootkit-test-smartctl
+expect "SMART のビット7・ビット2と故障ビットが重なれば通さない" 1 "sdo:230:250" --smartctl bootkit-test-smartctl
+expect "SMART のビット7・ビット4と故障ビットが重なれば通さない" 1 "sdp:230:250" --smartctl bootkit-test-smartctl
+expect "SMART が SIGFPE で終了したら通さない" 1 "sdq:230:250" --smartctl bootkit-test-smartctl
+expect "SMART が SIGXCPU で終了したら通さない" 1 "sdr:230:250" --smartctl bootkit-test-smartctl
 out=$(sh "$GUARD" --sysfs "$T" --dev "$T/dev" --expect "sde:1:3" 2>&1)
 case "$out" in
   *"model='TOSHIBA MQ01ABD100'"*) pass=$((pass+1)); echo "ok   型番を表示する" ;;
   *) failn=$((failn+1)); echo "FAIL 型番を表示しない: $out" ;;
+esac
+out=$(sh "$GUARD" --sysfs "$T" --dev "$T/dev" --expect "sdm:230:250" --smartctl bootkit-test-smartctl 2>&1)
+case "$out" in
+  *"smart=unreadable"*) pass=$((pass+1)); echo "ok   シグナル終了を読めないと表示する" ;;
+  *) failn=$((failn+1)); echo "FAIL シグナル終了を読めないと表示しない: $out" ;;
 esac
 if [ "$failn" = 0 ]; then
   echo "ALL PASS ($pass)"; exit 0

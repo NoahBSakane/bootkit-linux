@@ -58,5 +58,5 @@ rm -f "$WORK/strip.log"
 rmdir "$WORK/lower/kept/sub"
 STRIP_LOG=$WORK/strip.log PATH="$WORK/ostub:$PATH" \
     sh "$HERE/auto/strip-new-opaque" "$WORK/lower" "$WORK/upper"
-grep -q '/upper/kept/sub$' "$WORK/strip.log" && grep -q '/upper/fresh$' "$WORK/strip.log"
+{ grep -q '/upper/kept/sub$' "$WORK/strip.log" && grep -q '/upper/fresh$' "$WORK/strip.log"; } || { echo 'FAIL: opaque marks were not stripped' >&2; exit 1; }
 echo 'PASS: opaque marks on new directories stripped'

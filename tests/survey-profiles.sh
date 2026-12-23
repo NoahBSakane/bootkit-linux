@@ -146,10 +146,32 @@ printf '#!/bin/sh\necho "N-A: sensors missing"\n' > "$WORK/bin/sensors"
 "$S/survey" < /dev/null > "$WORK/generic-summary"
 has "$WORK/generic-summary" '/ generic =='
 has "$WORK/generic-summary" 'Cooling: UNTESTED'
+# 前の節が残したファイルに依存せず、generic の長時間検査を N-A にする。
+rm -f "$HW_PROC/"long-*
+: > "$HW_PROC/long-sda"
 "$S/survey" --profile generic --long < /dev/null > "$WORK/generic-long"
 has "$WORK/generic-long" 'RAM test: GOOD'
 has "$WORK/generic-long" 'SMART long sda: N-A'
 lacks "$WORK/generic-long" 'SMART long sda: GOOD'
+# smartctl が無いときは各ディスクの結果だけを N-A にし、要約へ余分な行を出さない。
+mkdir "$WORK/bin-no-smart"
+for tool in "$WORK/bin"/*; do
+    [ "${tool##*/}" = smartctl ] || ln -s "$tool" "$WORK/bin-no-smart/${tool##*/}"
+done
+for cmd in sh awk sed grep head tail cat tr readlink dirname ls uname date findmnt mktemp mkdir wc sort cut; do
+    [ ! -e "$WORK/bin-no-smart/$cmd" ] || continue
+    tool=$(command -v "$cmd" || :)
+    [ -n "$tool" ] || continue
+    ln -s "$tool" "$WORK/bin-no-smart/$cmd"
+done
+status=0
+PATH=$WORK/bin-no-smart "$S/survey" --profile generic --long < /dev/null > "$WORK/no-smart-long" 2> "$WORK/no-smart-long.err" || status=$?
+[ "$status" = 0 ] || fail "smartctl なしの survey が失敗: $status"
+has "$WORK/no-smart-long" 'SMART long sda: N-A'
+has "$WORK/no-smart-long" 'SMART long sdb: N-A'
+lacks "$WORK/no-smart-long" 'SMART long sda: GOOD'
+lacks "$WORK/no-smart-long" 'N-A: smartctl missing'
+[ ! -s "$WORK/no-smart-long.err" ] || fail 'smartctl なしで誤りの出力'
 MOCK_FS=ext4 "$S/survey" --profile generic < /dev/null > "$WORK/ram-refused" 2>&1 && fail 'survey がディスク出力を許可'
 has "$WORK/ram-refused" 'RAM output directory'
 "$S/survey" --list > "$WORK/profiles"

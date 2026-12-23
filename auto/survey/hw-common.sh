@@ -10,6 +10,15 @@ read_value() {
         printf '%s' N-A
     fi
 }
+cpu_model() {
+    cpu=$(awk -F ': *' '/^(model name|Hardware)[[:space:]]*:/ {print $2; exit}' "$1" 2>/dev/null)
+    if [ -z "$cpu" ]; then
+        impl=$(sed -n 's/^CPU implementer[[:space:]]*: *//p' "$1" 2>/dev/null | head -n 1)
+        part=$(sed -n 's/^CPU part[[:space:]]*: *//p' "$1" 2>/dev/null | head -n 1)
+        [ -z "$impl$part" ] || cpu="implementer $impl part $part"
+    fi
+    printf '%s' "$cpu"
+}
 missing() { printf 'N-A: %s missing\n' "$1"; }
 disks() {
     for blk in "$HW_SYSFS"/block/*; do

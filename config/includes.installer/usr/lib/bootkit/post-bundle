@@ -6,6 +6,8 @@ set -u
 umask 022
 dir=${BOOTKIT_BUNDLE_DIR:-/opt/bootkit-post-bundle}
 log=${BOOTKIT_BUNDLE_LOG:-/var/log/bootkit-post-bundle.log}
+(umask 077 && : >> "$log") || exit 1
+chmod 0600 "$log" || exit 1
 exec >> "$log" 2>&1
 say() { printf '%s bootkit-post-bundle: %s\n' "$(date +%Y-%m-%dT%H:%M:%S%z)" "$*"; }
 # 走らせる前に印を置く。途中で電源が切れても、次の起動で二重に走らない。

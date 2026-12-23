@@ -65,7 +65,7 @@ fi
         END {emit()}' "$out/hw-disks.txt"
     if [ "$speed" = 1 ]; then cat "$out/hw-disk-speed.txt"; fi
     grep '^NIC ' "$out/hw-ports.txt"
-    grep -E 'health:|^WARN:|^BAT\*| online=' "$out/hw-battery.txt"
+    grep -E 'health:|^WARN:| online=' "$out/hw-battery.txt"
 } > "$out/summary-body.txt"
 {
     awk 'NR<=36 {print} END {if(NR>36) printf "See logs for %d more lines\n",NR-36}' "$out/summary-body.txt"

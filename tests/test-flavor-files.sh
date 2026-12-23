@@ -278,6 +278,19 @@ printf '%s\n' jp > "$XDG_STATE_HOME/kbd-toggle-console"
 contains "$MOCK_KEYMAP" us
 [ "$(DISPLAY='' sh "$kbd")" = jp ] || fail 'console: us → jp'
 contains "$MOCK_KEYMAP" jp106
+# 空の状態ファイルでは既定の判定に戻る。
+: > "$XDG_STATE_HOME/kbd-toggle-console"
+if [ -r /etc/default/keyboard ]; then
+    current=$(sed -n 's/^XKBLAYOUT="\([^" ]*\)"/\1/p' /etc/default/keyboard)
+else
+    current=us
+fi
+case "$current" in
+    us) want=jp; keymap=jp106 ;;
+    *) want=us; keymap=us ;;
+esac
+[ "$(DISPLAY='' sh "$kbd")" = "$want" ] || fail 'console: 空の状態で既定に戻らない'
+contains "$MOCK_KEYMAP" "$keymap"
 [ "$(sh "$ime")" = 'このあとに起動するアプリで日本語入力が使える' ] || fail 'ime-on の起動'
 check_clean cli
 check_icewm

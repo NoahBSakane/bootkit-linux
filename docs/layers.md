@@ -13,9 +13,9 @@ amd64 と arm64 に各1つの ISO を作る。すべての起動・導入構成�
 
 ## ビルドと層の条件
 
-`auto/config` は live-build に共通の基本パッケージを渡す。`0900-layers.hook.binary` は `binary_rootfs` が作った実際の基本イメージを使い、ISO のチェックサム生成前に差分層を作る。`auto/flavor` が diag と GUI のパッケージ・設定を生成し、storage・dynamata・Live 専用の層の一覧は `config/layer-packages/` の `storage.list`・`dynamata.list`・`live.list` に置く。
+`auto/config` は live-build の共通設定と生成物を用意する。共通の基本パッケージは `config/package-lists/base.list.chroot` に置き、live-build が読む。`0900-layers.hook.binary` は `binary_rootfs` が作った実際の基本イメージを使い、ISO のチェックサム生成前に差分層を作る。`auto/flavor` が diag と GUI のパッケージ・設定を生成し、storage・dynamata・Live 専用の層の一覧は `config/layer-packages/` の `storage.list`・`dynamata.list`・`live.list` に置く。
 
-Live 専用の層には、導入先に要らない物だけを入れる。`avahi-daemon`(名前は `bootkit.local`)、直結用の NetworkManager の設定、IceWM では `firefox-esr`。LXQt の Firefox は Debian の `task-lxqt-desktop` が LXQt 層に入れるので、LXQt の導入先にも入る。導入の経路はこの層を読まないので、導入時に消す手間も無い。`auto/layers check` が、Live には在り、導入先には無いことを確かめる。
+Live 専用の層には、導入先に要らない物だけを入れる。`avahi-daemon`(名前は `bootkit.local`)、直結用の NetworkManager の設定、IceWM では `firefox-esr`。LXQt の Firefox は Debian の `task-lxqt-desktop` が LXQt 層に入れるので、LXQt の導入先にも入る。導入の経路はこの層を読まないので、導入時に消す手間も無い。`auto/layers check` が、`avahi-daemon` と直結用の設定が Live と mataPad・Dynamata にだけあり、`firefox-esr` が Live の IceWM、Live と導入先の LXQt にだけあることを確かめる。
 
 `auto/layers` は実際に重ねる下位層を overlayfs の lowerdir にしてパッケージを導入し、upperdir を xattr 付きの SquashFS に圧縮する。各層の dpkg の `status` は、下位層も含めた構成全体の台帳になる。dpkg のパッケージ情報と APT の状態の差分も同じ層に入る。IceWM は diag の上に構築する通常用と、基本層に直接載せる mataPad・Dynamata 用(`10-icewm-matapad`)を使い分ける。
 
@@ -53,7 +53,7 @@ d-i の導入先には、導入の最後に Debian の網の取得元を書く(`
 
 amd64 の BIOS 導入では、grub-installer が grub-pc を入れる前に UEFI 用の GRUB を purge する。diag 層には保護付きの `grub-efi-amd64-signed` と、それに依存する shim が入っており、そのままでは purge が失敗して GRUB が入らない。`config/includes.installer/usr/lib/post-base-installer.d/50bootkit-bios-grub` が先に shim と署名付き GRUB を外す。BIOS の導入先では使わない `mokutil` も外す(Calamares の BIOS 導入では `remove-bios-efi-boot` が同じものを外す)。UEFI 導入と arm64 では何もしない。
 
-Calamares で BIOS 起動の機械に導入したときは、diag 層から来た UEFI 用の GRUB と shim(`grub-efi-amd64-bin` など)を、shellprocess の `remove-bios-efi-boot` が purge する。起動ローダーは、その後に Debian の bootloader-config が `grub-pc` を入れる。UEFI 起動の機械では何もしない。
+Calamares で BIOS 起動の機械に導入したときは、diag 層から来た UEFI 用の GRUB と shim(`grub-efi-amd64-bin` など)を、shellprocess の `remove-bios-efi-boot` が purge する。起動ローダーは、その前に Debian の bootloader-config が `grub-pc` を入れる。UEFI 起動の機械では何もしない。
 
 書式は `usr/lib/bootkit/set-locale` が揃える(英語は `en_GB`、日付は `en_DK` の ISO 式、数値は桁区切りなし、用紙と単位は `en_GB`、並べ替えは `C.UTF-8`)。ほかの `LC_*` の行は消して言語(`LANG`)に従わせる。`/etc/locale.gen` も、`en_GB`・`en_DK`・`LANG` の言語のほかは注記にする(Calamares が足す `en_US` や時刻帯の地域の言語を生成しない)。外した物があれば `locale-gen` で作り直す。d-i は `finish-install.d/14bootkit-locale`、Calamares は shellprocess、Live は live-config の `0050-locales` の後の `0055-bootkit-locale` から呼ぶ。trixie の基本層では `/etc/default/locale` が `/etc/locale.conf` へのリンクで、d-i は `/etc/default/locale` を写さないので `/etc/locale.conf` に書き、リンクを作り直す。基本層の `0060-bootkit-locales` が `en_GB` と `en_DK` をビルド時に生成する。
 

@@ -119,6 +119,118 @@ grep -qx 'options snd_hda_intel power_save=0' "$WORK/root/etc/modprobe.d/local.c
 if grep -q 'bootkit' "$WORK/root/etc/modprobe.d/local.conf"; then fail 'options bootkit の行が残った'; fi
 [ ! -e "$WORK/root/etc/modprobe.d/local.conf.bootkit" ] || fail '作業用の modprobe 設定が残った'
 
+# 一時ファイルを書けなければ、元の modprobe 設定を残して失敗する。
+make_root "$WORK/root"
+mkdir "$WORK/root/etc/modprobe.d/local.conf.bootkit"
+if sh "$remove" "$WORK/root" 2>/dev/null; then fail '一時ファイルを書けないのに成功した'; fi
+[ -f "$WORK/root/etc/modprobe.d/local.conf" ] || fail '一時ファイルを書けないときに modprobe 設定を消した'
+grep -qx 'options bootkit flavor=matapad' "$WORK/root/etc/modprobe.d/local.conf" || fail '一時ファイルを書けないときに modprobe 設定を変えた'
+
+# 一時ファイルへの書き込みが失敗しても、元の modprobe 設定を残して失敗する。
+make_root "$WORK/root"
+mkdir -p "$WORK/failcat"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$WORK/failcat/cat"
+chmod +x "$WORK/failcat/cat"
+if PATH=$WORK/failcat:$PATH sh "$remove" "$WORK/root" 2>/dev/null; then fail '一時ファイルに書けないのに成功した'; fi
+[ -f "$WORK/root/etc/modprobe.d/local.conf" ] || fail '一時ファイルに書けないときに modprobe 設定を消した'
+grep -qx 'options bootkit flavor=matapad' "$WORK/root/etc/modprobe.d/local.conf" || fail '一時ファイルに書けないときに modprobe 設定を変えた'
+[ ! -e "$WORK/root/etc/modprobe.d/local.conf.bootkit" ] || fail '書き込みに失敗した一時ファイルが残った'
+[ ! -e "$WORK/root/etc/modprobe.d/local.conf.bootkit.rc" ] || fail '書き込みに失敗した検査用のファイルが残った'
+
+# 置き換えに失敗しても、元の modprobe 設定を残して失敗する。
+make_root "$WORK/root"
+printf '%s\n' 'options snd_hda_intel power_save=0' >> "$WORK/root/etc/modprobe.d/local.conf"
+mkdir -p "$WORK/failmv"
+printf '%s\n' '#!/bin/sh' 'exit 1' > "$WORK/failmv/mv"
+chmod +x "$WORK/failmv/mv"
+if PATH=$WORK/failmv:$PATH sh "$remove" "$WORK/root" 2>/dev/null; then fail '一時ファイルを置き換えられないのに成功した'; fi
+grep -qx 'options bootkit flavor=matapad' "$WORK/root/etc/modprobe.d/local.conf" || fail '置き換えに失敗したときに modprobe 設定を変えた'
+grep -qx 'options snd_hda_intel power_save=0' "$WORK/root/etc/modprobe.d/local.conf" || fail '置き換えに失敗したときにほかの設定を消した'
+[ ! -e "$WORK/root/etc/modprobe.d/local.conf.bootkit" ] || fail '置き換えに失敗した一時ファイルが残った'
+[ ! -e "$WORK/root/etc/modprobe.d/local.conf.bootkit.rc" ] || fail '置き換えに失敗した検査用のファイルが残った'
+
+# 書き換えても元の modprobe 設定の権限を保つ。
+make_root "$WORK/root"
+printf '%s\n' 'options snd_hda_intel power_save=0' >> "$WORK/root/etc/modprobe.d/local.conf"
+chmod 600 "$WORK/root/etc/modprobe.d/local.conf"
+sh "$remove" "$WORK/root" || fail 'modprobe 設定の書き換えで失敗した'
+[ "$(stat -c %a "$WORK/root/etc/modprobe.d/local.conf")" = 600 ] || fail 'modprobe 設定の権限が変わった'
+
+# 置き換えの前後で同期する。
+make_root "$WORK/root"
+printf '%s\n' 'options snd_hda_intel power_save=0' >> "$WORK/root/etc/modprobe.d/local.conf"
+mkdir -p "$WORK/countsync"
+cat > "$WORK/countsync/sync" <<'STUB'
+#!/bin/sh
+printf '%s\n' "$@" >> "$SYNC_LOG"
+STUB
+chmod +x "$WORK/countsync/sync"
+: > "$WORK/sync.log"
+SYNC_LOG=$WORK/sync.log PATH=$WORK/countsync:$PATH sh "$remove" "$WORK/root" || fail '同期つきの書き換えで失敗した'
+grep -Fxq "$WORK/root/etc/modprobe.d/local.conf.bootkit" "$WORK/sync.log" || fail '一時ファイルを同期していない'
+grep -Fxq "$WORK/root/etc/modprobe.d" "$WORK/sync.log" || fail '親ディレクトリを同期していない'
+[ "$(grep -c '' "$WORK/sync.log")" -ge 2 ] || fail '書き換えの前後で同期していない'
+
+# 導入先のルート自体がシンボリックリンクなら、何も削除しない。
+make_root "$WORK/root"
+ln -s root "$WORK/root-link"
+if sh "$remove" "$WORK/root-link" 2>/dev/null; then fail '導入先のルートがシンボリックリンクなのに成功した'; fi
+[ -f "$WORK/root/etc/modprobe.d/local.conf" ] || fail '導入先のルートのリンク先の modprobe 設定を消した'
+[ -f "$WORK/root/usr/lib/bootkit/remove-live-parts" ] || fail '導入先のルートのリンク先の部品を消した'
+
+# 末尾の / や /. を付けても、ルートのシンボリックリンクは拒否する。
+if sh "$remove" "$WORK/root-link/." 2>/dev/null; then fail 'root-link/. で成功した'; fi
+if sh "$remove" "$WORK/root-link/" 2>/dev/null; then fail 'root-link/ で成功した'; fi
+# 途中にシンボリックリンクがあるルートも拒否する。
+ln -s . "$WORK/mid-link"
+if sh "$remove" "$WORK/mid-link/root" 2>/dev/null; then fail '途中にリンクがあるルートで成功した'; fi
+# パス名展開でシンボリックリンクの検査を回避できない。
+make_root "$WORK/root"
+mkdir -p "$WORK/root1"
+ln -s root "$WORK/root[1]"
+if (cd "$WORK" && sh "$remove" "root[1]") 2>/dev/null; then fail 'パス名展開で成功した'; fi
+[ -f "$WORK/root/etc/modprobe.d/local.conf" ] || fail 'パス名展開のリンク先の modprobe 設定を消した'
+
+# 末尾に改行を含むディレクトリから相対パスを渡しても、シンボリックリンクを拒否する。
+make_root "$WORK/root"
+nl_dir="$WORK/newline
+"
+mkdir -p "$nl_dir"
+ln -s "$WORK/root" "$nl_dir/target"
+if (cd "$nl_dir" && sh "$remove" target) 2>/dev/null; then fail '改行を含むディレクトリの相対パスで成功した'; fi
+[ -f "$WORK/root/etc/modprobe.d/local.conf" ] || fail '改行を含むディレクトリのリンク先の modprobe 設定を消した'
+
+# udev の上書きがシンボリックリンクなら、リンク先を読まずに失敗する。
+make_root "$WORK/root"
+mv "$WORK/root/etc/initramfs-tools/scripts/init-top/udev" "$WORK/root/etc/initramfs-tools/scripts/init-top/udev.real"
+ln -s udev.real "$WORK/root/etc/initramfs-tools/scripts/init-top/udev"
+if sh "$remove" "$WORK/root" 2>/dev/null; then fail 'シンボリックリンクの udev で成功した'; fi
+[ -L "$WORK/root/etc/initramfs-tools/scripts/init-top/udev" ] || fail 'シンボリックリンクの udev を置き換えた'
+grep -q 'bootkit-safe' "$WORK/root/etc/initramfs-tools/scripts/init-top/udev.real" || fail 'udev のリンク先を変えた'
+
+# etc がシンボリックリンクなら、その下の設定を削除しない。
+make_root "$WORK/root"
+mv "$WORK/root/etc" "$WORK/root/etc.real"
+ln -s etc.real "$WORK/root/etc"
+if sh "$remove" "$WORK/root" 2>/dev/null; then fail 'etc がシンボリックリンクなのに成功した'; fi
+[ -f "$WORK/root/etc.real/modprobe.d/local.conf" ] || fail 'etc のリンク先の modprobe 設定を消した'
+[ -f "$WORK/root/etc.real/systemd/system/bootkit-survey.service" ] || fail 'etc のリンク先のサービスを消した'
+
+# modprobe 設定がシンボリックリンクなら、リンクを置き換えずに失敗する。
+make_root "$WORK/root"
+mv "$WORK/root/etc/modprobe.d/local.conf" "$WORK/root/etc/modprobe.d/other.conf"
+ln -s other.conf "$WORK/root/etc/modprobe.d/local.conf"
+if sh "$remove" "$WORK/root" 2>/dev/null; then fail 'シンボリックリンクの modprobe 設定で成功した'; fi
+[ -L "$WORK/root/etc/modprobe.d/local.conf" ] || fail 'シンボリックリンクの modprobe 設定を置き換えた'
+grep -qx 'options bootkit flavor=matapad' "$WORK/root/etc/modprobe.d/other.conf" || fail 'シンボリックリンクの参照先を変えた'
+
+# modprobe.d ディレクトリがシンボリックリンクなら、設定を読まずに失敗する。
+make_root "$WORK/root"
+mv "$WORK/root/etc/modprobe.d" "$WORK/root/etc/modprobe.d.real"
+ln -s modprobe.d.real "$WORK/root/etc/modprobe.d"
+if sh "$remove" "$WORK/root" 2>/dev/null; then fail 'シンボリックリンクの modprobe.d で成功した'; fi
+[ -L "$WORK/root/etc/modprobe.d" ] || fail 'シンボリックリンクの modprobe.d を置き換えた'
+
 # 導入先がなければ失敗する。
 if sh "$remove" "$WORK/missing" 2>/dev/null; then fail '存在しない導入先で成功した'; fi
 

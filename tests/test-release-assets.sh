@@ -19,7 +19,7 @@ PY
 for dir in "$T/input"/*; do
     (cd "$dir" && sha256sum ./*.iso > SHA256SUMS)
 done
-RELEASE_MAX_BYTES=1048576 RELEASE_PART_BYTES=1048576 \
+RELEASE_MAX_BYTES=2097152 RELEASE_PART_BYTES=1048576 \
     sh "$RELEASE_ASSETS" "$T/input" "$T/output" \
     0123456789abcdef0123456789abcdef01234567 \
     https://github.com/example/bootkit-linux/actions/runs/123 "$T/notes.md"
@@ -49,14 +49,34 @@ grep -F 'mataPad (RAID 1) は基本層に mataPad 用の IceWM 層と storage �
     fail 'Notes do not describe the mataPad installer'
 grep -F 'Dynamata (single disk) は' "$T/notes.md" >/dev/null || fail 'Notes do not describe the Dynamata installer'
 if grep -F '基本層だけ' "$T/notes.md" >/dev/null; then fail 'Notes still say the installer copies only the base layer'; fi
+grep -F '通常導入(基本層・diag 層と、GUI フレーバーでは選択した GUI 層)と同じ層をオフラインでコピーします' "$T/notes.md" >/dev/null ||
+    fail 'Notes do not describe the installer layers'
+if grep -F 'Live と同じ層' "$T/notes.md" >/dev/null; then fail 'Notes still say the installer copies the same layers as Live'; fi
 
 # A below-limit ISO stays whole; both required architectures remain present.
 printf 'small ISO\n' > "$T/input/large/bootkit-linux-amd64.iso"
 (cd "$T/input/large" && sha256sum ./*.iso > SHA256SUMS)
-RELEASE_MAX_BYTES=1048576 RELEASE_PART_BYTES=1048576 \
+RELEASE_MAX_BYTES=2097152 RELEASE_PART_BYTES=1048576 \
     sh "$RELEASE_ASSETS" "$T/input" "$T/small-output" commit url "$T/small-notes.md"
 cmp "$T/input/large/bootkit-linux-amd64.iso" "$T/small-output/bootkit-linux-amd64.iso"
 [ ! -s "$T/small-output/SHA256SUMS.parts" ] || fail 'Small ISO split unexpectedly'
+
+# An ISO exactly at the limit is split because release assets must be under 2 GiB.
+python3 - "$T/input/large/bootkit-linux-amd64.iso" <<'PY'
+import pathlib
+import sys
+pathlib.Path(sys.argv[1]).write_bytes(b'e' * 2097152)
+PY
+(cd "$T/input/large" && sha256sum ./*.iso > SHA256SUMS)
+RELEASE_MAX_BYTES=2097152 RELEASE_PART_BYTES=1048576 \
+    sh "$RELEASE_ASSETS" "$T/input" "$T/exact-output" commit url "$T/exact-notes.md"
+set -- "$T/exact-output/bootkit-linux-amd64.iso".part*
+[ "$#" -eq 2 ] || fail 'Expected two parts for the exact-limit ISO'
+[ ! -e "$T/exact-output/bootkit-linux-amd64.iso" ] || fail 'Exact-limit ISO attached whole'
+if RELEASE_MAX_BYTES=2097152 RELEASE_PART_BYTES=2097152 \
+    sh "$RELEASE_ASSETS" "$T/input" "$T/equal-part-output" commit url "$T/equal-part.md" >/dev/null 2>&1; then
+    fail 'Part size equal to release limit accepted'
+fi
 mv "$T/input/boundary" "$T/saved-arm"
 if sh "$RELEASE_ASSETS" "$T/input" "$T/missing-arch-output" commit url "$T/missing-arch.md" >/dev/null 2>&1; then
     fail 'Single architecture accepted'

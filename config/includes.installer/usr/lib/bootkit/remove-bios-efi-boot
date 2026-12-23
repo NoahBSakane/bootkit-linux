@@ -1,6 +1,6 @@
 #!/bin/sh
 # Calamares で BIOS 起動の機械に導入したとき、診断層から来た UEFI 用の GRUB と shim、Secure Boot の鍵を扱う mokutil を外す。
-# 起動ローダーは後の bootloader-config が grub-pc を入れる。UEFI 起動の機械では何もしない。
+# 起動ローダーは、先に動く bootloader-config が grub-pc を入れる。UEFI 起動の機械では何もしない。
 # d-i の BIOS 導入では grub-installer が同じものを外す(post-base-installer.d/50bootkit-bios-grub)。
 # 使い方: remove-bios-efi-boot ROOT
 set -eu

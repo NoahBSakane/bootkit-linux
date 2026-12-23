@@ -23,4 +23,4 @@ sudo python3 -I "$HERE/update-ventoy-mbr.py" --ventoy-dir "$VD" "/dev/r$DISK"
 echo "--- 更新(退避 → 書き込み → 読み戻し照合)"
 sudo python3 -I "$HERE/update-ventoy-mbr.py" --ventoy-dir "$VD" --backup-dir "$BK" --apply "/dev/r$DISK"
 diskutil mountDisk "$DISK" >/dev/null || true
-echo "完了。退避: $BK"
+echo "完了。"

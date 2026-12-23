@@ -81,6 +81,9 @@ smart_health() {
     awk '/SMART overall-health.*result:|SMART Health Status:/ {sub(/^.*(result:|Status:)[ ]*/, ""); print; found=1; exit}
         END {if(!found) print "N-A"}'
 }
+smart_health_ok() {
+    case "$1" in PASSED|OK) return 0 ;; *) return 1 ;; esac
+}
 sata_link() {
     sed -n 's/.*SATA Version.*current: *\([0-9.]*\) *Gb\/s.*/\1Gb\/s/p' | head -n 1
 }

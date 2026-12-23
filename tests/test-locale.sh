@@ -129,6 +129,39 @@ run
 grep -qx 'ja_JP.UTF-8 UTF-8' "$root/etc/locale.gen" || fail '選んだ言語を外した'
 grep -qx '# ru_RU.UTF-8 UTF-8' "$root/etc/locale.gen" || fail 'ru_RU を注記にしない'
 
+# @ の付く名前は、文字コードをドットから @ の前まで取り、locale.gen の名前からは文字コードを除く。
+make_root
+printf '%s\n' 'LANG=sr_RS.UTF-8@latin' > "$root/etc/locale.conf"
+run
+expect LANG sr_RS.UTF-8@latin
+grep -qx 'sr_RS@latin UTF-8' "$root/etc/locale.gen" || fail 'sr_RS.UTF-8@latin を sr_RS@latin UTF-8 にしない'
+if grep -q 'sr_RS\.UTF-8@latin' "$root/etc/locale.gen"; then fail '@ の付く名前をそのまま書く'; fi
+# 既に注記で入っていれば、それを使う。
+make_root
+printf '%s\n' 'LANG=sr_RS.UTF-8@latin' > "$root/etc/locale.conf"
+printf '%s\n' 'en_GB.UTF-8 UTF-8' 'en_DK.UTF-8 UTF-8' '# sr_RS@latin UTF-8' > "$root/etc/locale.gen"
+run
+grep -qx 'sr_RS@latin UTF-8' "$root/etc/locale.gen" || fail '注記の sr_RS@latin を生かさない'
+
+# ドットの無い名前は文字コードが分からないので、不正な行を足さない。既にある行は生かす。
+make_root
+printf '%s\n' 'LANG=de_DE@euro' > "$root/etc/locale.conf"
+printf '%s\n' 'en_GB.UTF-8 UTF-8' 'en_DK.UTF-8 UTF-8' '# de_DE@euro ISO-8859-15' > "$root/etc/locale.gen"
+run
+grep -qx 'de_DE@euro ISO-8859-15' "$root/etc/locale.gen" || fail '既にある de_DE@euro の行を生かさない'
+if grep -qx 'de_DE@euro de_DE@euro' "$root/etc/locale.gen"; then fail '文字コードの分からない名前で行を足す'; fi
+make_root
+printf '%s\n' 'LANG=ja_JP' > "$root/etc/locale.conf"
+printf '%s\n' 'en_GB.UTF-8 UTF-8' 'en_DK.UTF-8 UTF-8' '# ja_JP.EUC-JP EUC-JP' > "$root/etc/locale.gen"
+run
+grep -qx 'ja_JP.EUC-JP EUC-JP' "$root/etc/locale.gen" || fail '既にある ja_JP の行を生かさない'
+if grep -q '^ja_JP ' "$root/etc/locale.gen"; then fail '文字コードの分からない名前で行を足す'; fi
+make_root
+printf '%s\n' 'LANG=ja_JP' > "$root/etc/locale.conf"
+printf '%s\n' 'en_GB.UTF-8 UTF-8' 'en_DK.UTF-8 UTF-8' > "$root/etc/locale.gen"
+run
+if grep -q '^ja_JP' "$root/etc/locale.gen"; then fail '文字コードの分からない名前で行を足す'; fi
+
 # 並べ替えは、前の指定によらず文字コード順にする。
 make_root
 printf '%s\n' 'LANG=en_IE.UTF-8' 'LC_COLLATE=de_DE.UTF-8' > "$root/etc/default/locale"

@@ -70,6 +70,8 @@ expect "型番は照合しない(違う型番でも通る)" 0 "sda:230:250:Hitac
 expect "型番を書かなくても通る" 0 "sde:1:3"
 expect "存在しないディスクは通らない" 1 "sda:230:250,sdz:100:200"
 expect "例の MIN・MAX のままでは通らない" 1 "sda:MIN:MAX"
+expect "MIN が空なら通らない" 1 "sda::500"
+expect "MAX が空なら通らない" 1 "sda:100:"
 expect "1 台でも悪ければ、全体が通らない" 1 "sda:230:250,sdb:900:1100,sdc:900:1100"
 expect "空のディスクは、空の条件で通る" 0 "sde:1:3" --need-empty
 expect "末尾にデータがあれば、空の条件で通らない" 1 "sdf:1:3" --need-empty

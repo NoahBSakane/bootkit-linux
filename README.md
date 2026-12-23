@@ -149,9 +149,9 @@ DHCP サーバーのある LAN では、これまでどおり配られた住所�
 1. `Live (icewm)`: 先頭・既定の Live 起動。10 秒間キーを押さなければ、この項目で起動する(BIOS・UEFI とも)。キーを押すと待ち続ける。
 2. `Other flavors`: `Live (cli)`・`Live (lxqt)`。
 3. `Safe / Survey`: IceWM の safe mode・fail-safe・copy to RAM。amd64 には Hardware survey の generic・Lenovo G560・ThinkPad Edge 14 (0578) も表示し、すべて `bootkit.safe=1` を付ける。
-4. `Start installer`: `Start installer (icewm)`・`Start installer (lxqt)`・`Start installer (cli)`。各項目が `bootkit.flavor=` で導入対象を指定する。
+4. `Start installer`: `Start installer (icewm)`・`Start installer (lxqt)`・`Start installer (cli)`・`mataPad (RAID 1)`・`Dynamata (single disk)`。amd64・arm64 の両方にあり、各項目が `bootkit.flavor=` で導入対象を指定する。
 5. `Advanced install options`: 従来の expert・automated・rescue など。フレーバーを指定しない項目は CLI を導入する。
-6. `Utilities`: amd64 の `Memtest86+`、UEFI firmware settings、媒体の整合性検査など。arm64 に memtest は表示しない。
+6. `Utilities`: amd64 の `Memtest86+`、UEFI firmware settings、媒体の整合性検査(`Verify integrity of the boot medium`)など。媒体の整合性検査は GRUB(UEFI)にだけあり、BIOS の syslinux のメニューには無い。arm64 に memtest は表示しない。
 
 `Live system, copy to RAM` は IceWM に `toram` を加え、Live のファイルシステムを RAM にコピーする。コピーを完了して起動したあとは起動 USB を取り外せる。Live のコピーと通常の動作に足りる RAM が必要。
 

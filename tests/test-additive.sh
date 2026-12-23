@@ -48,9 +48,10 @@ cat > "$WORK/ostub/setfattr" <<'STUB'
 echo "$4" >> "$STRIP_LOG"
 STUB
 chmod +x "$WORK/ostub/"*
+status=0
 STRIP_LOG=$WORK/strip.log PATH="$WORK/ostub:$PATH" \
     sh "$HERE/auto/strip-new-opaque" "$WORK/lower" "$WORK/upper" 2> "$WORK/opaque.err" || status=$?
-[ "${status:-0}" != 0 ] || { echo 'FAIL: opaque directory over a base path accepted' >&2; exit 1; }
+[ "$status" != 0 ] || { echo 'FAIL: opaque directory over a base path accepted' >&2; exit 1; }
 grep -q 'replaces a base path: /kept/sub' "$WORK/opaque.err"
 echo 'PASS: opaque directory over a base path rejected'
 rm -f "$WORK/strip.log"

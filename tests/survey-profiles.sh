@@ -97,6 +97,7 @@ for pid in edge14-0578 g560; do
     has "$WORK/$pid-summary" "/ $pid =="
     has "$WORK/$pid-summary" 'BAT0: FAIR 60.0%'
     has "$WORK/$pid-summary" 'Disk sda: BAD'
+    has "$WORK/$pid-summary" 'Disk sds: FAIR'
     has "$WORK/$pid-summary" '197=4'
     has "$WORK/$pid-summary" 'median 100.00 MB/s'
     has "$WORK/$pid-summary" 'RAM test: GOOD'

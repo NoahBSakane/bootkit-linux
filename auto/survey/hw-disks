@@ -35,7 +35,7 @@ for disk in $(disks); do
     printf 'Power-on hours: %s\n' "${hours:-N-A}"
     attention=$(printf '%s\n' "$smart" | awk '$3 ~ /^0x/ && ($1==5||$1==187||$1==197||$1==198||$1==199) && $10+0!=0 {printf "%s=%s ",$1,$10}
         /^Media and Data Integrity Errors:/ {v=$0; sub(/^.*: */,"",v); gsub(/,/,"",v); if(v+0>0) printf "NVMe-uncorrectable=%s ",v}')
-    [ "$health" = PASSED ] || attention="$attention SMART=$health"
+    if ! smart_health_ok "$health"; then attention="$attention SMART=$health"; fi
     [ "$link" != '1.5Gb/s' ] || attention="$attention SATA-slow"
     printf '%s\n' "$smart" | grep -q 'N-A:' && printf '%s\n' "$smart"
     if ! printf '%s\n' "$smart" | grep -Eq 'SMART overall-health|SMART Health Status:'; then

@@ -87,7 +87,7 @@ mode=<full か os-only。省略すると full>
 
 保管機に使うパッケージを ISO から一緒に入れるので、導入中も導入後も網は要らない。
 
-- storage 層: `samba`・`mergerfs`・`xfsprogs`・`attr`・`hdparm`・`lm-sensors`・`fio`・`time`・`python3`・`gpg`・`gpgv`・`unattended-upgrades`・`avahi-daemon`・`libnss-mdns`・`cockpit`・`restic`・`cryptsetup`・`curl`(`config/layer-packages/storage.list`)。
+- storage 層: `samba`・`mergerfs`・`xfsprogs`・`attr`・`hdparm`・`lm-sensors`・`fio`・`time`・`python3`・`gpg`・`gpgv`・`unattended-upgrades`・`avahi-daemon`・`libnss-mdns`・`cockpit`・`cockpit-storaged`・`cockpit-system`・`restic`・`cryptsetup`・`curl`(`config/layer-packages/storage.list`)。
 - 基本層: `e2fsprogs`・`util-linux`・`mdadm`・`btrfs-progs`・`smartmontools`・`systemd-timesyncd`・`openssh-server`。
 
 Debian の既定どおり、`smbd`・`nmbd`・`avahi-daemon`・`unattended-upgrades` は自動で起動する。Samba の設定は Debian の既定のままで、共有は導入後に決める。

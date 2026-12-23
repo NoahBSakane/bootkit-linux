@@ -31,6 +31,7 @@ mkdisk() {
 }
 mkdisk sda pci/ata1 468862128 0 '  SanDisk SSD  ' 0
 mkdisk sdb pci/ata2 1953525168 0 'ST1000 HDD' 1
+mkdisk sds pci/host6 1953525168 0 'SAS TEST' 1
 mkdisk sdc pci/usb2/2-1 1953525168 0 'USB BRIDGE' 0
 mkdisk sdd pci/ata3 1953525168 1 'REMOVABLE HDD' 1
 mkdisk sde pci/ata4 62500000 0 'LIVE BOOT' 0
@@ -70,6 +71,9 @@ case "$*" in
         printf '%s\n' 'SMART overall-health self-assessment test result: PASSED' \
             'Power On Hours: 321' 'Percentage Used: 12%' 'Data Units Written: 12345' \
             'Data Units Read: 23456' 'Media and Data Integrity Errors: 0'
+        exit 0 ;;
+    *'/dev/sds')
+        printf '%s\n' 'SMART Health Status: OK'
         exit 0 ;;
     *'/dev/sdb')
         printf '%s\n' 'SATA Version is: SATA 2.6 (current: 1.5Gb/s)' 'SMART Health Status: FAILED!' ;;
@@ -175,6 +179,7 @@ has "$WORK/disks" 'SATA link: 6.0Gb/s'; has "$WORK/disks" 'SMART health: PASSED'
 has "$WORK/disks" 'SMART 5 Reallocated_Sector_Ct: 2 [threshold WARN]'
 has "$WORK/disks" 'SMART 241 Total_LBAs_Written: 999'; has "$WORK/disks" 'Power-on hours: 1234'
 has "$WORK/disks" 'SATA-slow'; has "$WORK/disks" 'SMART health: FAILED!';
+has "$WORK/disks" 'SMART health: OK'; lacks "$WORK/disks" 'SMART=OK'
 has "$WORK/disks" 'NVMe Percentage Used: 12%'; has "$WORK/disks" 'Power-on hours: 321';
 has "$WORK/disks" 'WARN: 5=2'; has "$WORK/disks" 'Disk: sde (boot media)'
 has "$MOCK_LOG" 'smartctl -d sat -i -H -A /dev/sdc'
@@ -188,8 +193,9 @@ has "$WORK/battery" 'charge_control_end_threshold'; has "$WORK/battery" 'AC onli
 "$S/disk-guard-suggest" > "$WORK/guard"
 has "$WORK/guard" 'sda | SanDisk SSD | 240 | 228 | 252'
 has "$WORK/guard" 'sdb | ST1000 HDD | 1000 | 950 | 1050'
+has "$WORK/guard" 'sds | SAS TEST | 1000 | 950 | 1050'
 has "$WORK/guard" 'nvme0n1:486:538:NVME'
-has "$WORK/guard" "disk-guard.sh --expect 'nvme0n1:486:538:NVME,sda:228:252:SanDisk,sdb:950:1050:ST1000'"
+has "$WORK/guard" "disk-guard.sh --expect 'nvme0n1:486:538:NVME,sda:228:252:SanDisk,sdb:950:1050:ST1000,sds:950:1050:SAS'"
 has "$WORK/guard" 'ata-sda'; has "$WORK/guard" 'verify the disk table'
 for excluded in sdc sdd sde; do lacks "$WORK/guard" "$excluded:"; lacks "$WORK/guard" "$excluded |"; done
 # guard 本体と同じく、SCSI など接続種別が不明でも USB・removable・起動媒体でなければ含む。

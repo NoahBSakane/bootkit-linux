@@ -29,12 +29,24 @@ setup() {
 # スタブは読み込んだ auto/bootkit-toram から呼ばれる。
 # shellcheck disable=SC2329
 run() {
-    module=$1 dest=$2 avail=$3 rsync_fails=$4
+    module=$1 dest=$2 avail=$3 rsync_fails=$4 move_fails=${5:-0} umount_fails=${6:-0} bind_fails=${7:-0}
     (
         LIVE_MEDIA_PATH=live MODULE=$module MODULETORAM='' extension=''
         log_warning_msg() { printf '%s\n' "$*" >> "$WORK/log/warn"; }
-        mount() { printf '%s\n' "$*" >> "$WORK/log/mount"; }
-        umount() { printf '%s\n' "$*" >> "$WORK/log/umount"; }
+        mount() {
+            printf '%s\n' "$*" >> "$WORK/log/mount"
+            case "$*" in
+                *" -o move "*) [ "$move_fails" != 1 ] ;;
+                *" -o bind "*) [ "$bind_fails" != 1 ] ;;
+                *) return 0 ;;
+            esac
+        }
+        umount() {
+            printf '%s\n' "$*" >> "$WORK/log/umount"
+            if [ "$umount_fails" = 1 ] && [ "$1" = "$WORK/m" ]; then
+                return 1
+            fi
+        }
         if [ "$rsync_fails" = 1 ]; then
             rsync() { return 23; }
         fi
@@ -67,6 +79,28 @@ used=$(du -k "$WORK/m/live/filesystem.squashfs" "$WORK/m/live/10-diag.squashfs" 
 grep -Fqx "$WORK/m" "$WORK/log/umount" || fail '媒体を外さない'
 grep -Fqx -- "-r -o move $WORK/m_swap $WORK/m" "$WORK/log/mount" || fail 'tmpfs を媒体の位置に移さない'
 [ ! -e "$WORK/log/stock" ] || fail '標準の定義を呼んだ'
+
+# move に失敗したら、RAM の写しを bind で見せて起動を続ける。
+setup
+run icewm ram 9999999 0 1 || fail 'move の失敗を bind で補えない'
+grep -Fqx -- "-r -o bind $WORK/m_swap $WORK/m" "$WORK/log/mount" || fail 'move に失敗したときに bind で見せない'
+[ -d "$WORK/m_swap" ] || fail 'bind で見せた RAM の写しを消した'
+grep -q 'bind' "$WORK/log/warn" || fail 'move の失敗を記録しない'
+
+# move も bind も失敗したら、警告して 0 以外を返す。
+setup
+if run icewm ram 9999999 0 1 0 1; then fail 'move も bind も失敗したのに成功を返した'; fi
+grep -q 'cannot move' "$WORK/log/warn" || fail 'move と bind の失敗を記録しない'
+[ -d "$WORK/m_swap" ] || fail 'RAM の写しを消した'
+
+# 媒体を外せないときも、RAM の写しを bind で見せて起動を続ける。
+setup
+run icewm ram 9999999 0 0 1 || fail 'umount の失敗を bind で補えない'
+grep -Fqx "$WORK/m" "$WORK/log/umount" || fail '媒体を外そうとしない'
+if grep -q -- '-o move' "$WORK/log/mount"; then fail '媒体を外せないのに move した'; fi
+grep -Fqx -- "-r -o bind $WORK/m_swap $WORK/m" "$WORK/log/mount" || fail '媒体を外せないときに bind で見せない'
+[ -d "$WORK/m_swap" ] || fail 'bind で見せた RAM の写しを消した'
+grep -q 'bind' "$WORK/log/warn" || fail 'umount の失敗を記録しない'
 
 # RAM 不足: 何もマウントせず、媒体から起動する。
 setup

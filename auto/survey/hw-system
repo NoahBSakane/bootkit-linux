@@ -10,10 +10,10 @@ if [ -r "$HW_PROC/cpuinfo" ]; then
         if printf ' %s ' "$flags" | grep -q " $flag "; then value=YES; else value=NO; fi
         printf 'CPU feature %s: %s\n' "$flag" "$value"
     done
-else printf '%s\n' 'CPU: N-A: cpuinfonone'; fi
+else printf '%s\n' 'CPU: N-A: cpuinfo missing'; fi
 if [ -r "$HW_PROC/meminfo" ]; then
     awk '/^MemTotal:/ {printf "Memory: %.2f GiB (%s kB)\n",$2/1048576,$2}' "$HW_PROC/meminfo"
-else printf '%s\n' 'Memory: N-A: meminfonone'; fi
+else printf '%s\n' 'Memory: N-A: meminfo missing'; fi
 if command -v dmidecode >/dev/null 2>&1; then
     dmidecode -t memory 2>/dev/null | awk '
         /^Memory Device$/ {print "Memory slot:"; next}

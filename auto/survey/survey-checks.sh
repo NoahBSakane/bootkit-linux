@@ -11,7 +11,9 @@ frequency() {
 profile_checks() {
     bios=$(read_value "$HW_SYSFS/class/dmi/id/bios_version")
     note=FAIR
-    printf '%s\n' "$bios" | grep -Eq "$BIOS_PATTERN" || note="$EXPECT_NOTE"
+    if [ "$bios" = N-A ]; then note=N-A
+    else printf '%s\n' "$bios" | grep -Eq "$BIOS_PATTERN" || note="$EXPECT_NOTE"
+    fi
     printf 'BIOS: %s (%s; legacy: no EFI variables is normal)\n' "$bios" "$note"
     if [ "$profile" != generic ]; then
         missing_pci=
@@ -119,7 +121,7 @@ disk_checks() {
         data=$out/disk-$disk.txt
         verdict=N-A
         health=$(field "$data" 'SMART health')
-        [ "$health" != PASSED ] || verdict=FAIR
+        if smart_health_ok "$health"; then verdict=FAIR; fi
         case "$health" in *FAIL*) verdict=BAD ;; esac
         if awk '/^SMART (197|198) / && $4+0>0 {bad=1} END {exit !bad}' "$data"; then verdict=BAD; fi
         if grep -Eq '^[[:space:]]*locked[[:space:]]*$' "$out/security-$disk.txt"; then verdict=BAD; fi

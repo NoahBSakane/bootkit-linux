@@ -25,7 +25,7 @@ EOF
 cat > config/includes.chroot/usr/local/bin/ssh-on <<'EOF'
 #!/bin/sh
 set -e
-printf '%s\n' 'SSH を起動する。LAN から、user でログインできるようになる。先にパスワードを変更する'
+printf '%s\n' 'Start SSH. You can log in from the LAN as user. Change the password first.'
 if [ "$(id -u)" = 0 ]; then
     passwd user
 else

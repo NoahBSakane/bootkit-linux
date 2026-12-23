@@ -4,7 +4,7 @@
 
 ## 準備と起動
 
-1. Ventoy の USB に `bootkit-linux-amd64-cli.iso` を入れておく。
+1. Ventoy の USB に `bootkit-linux-amd64.iso` を入れておく。
 2. 検査したい HDD・USB をすべて接続し、AC アダプタを接続する。
 3. Ventoy でその ISO を選び、起動メニューで該当する項目を選ぶ。
 

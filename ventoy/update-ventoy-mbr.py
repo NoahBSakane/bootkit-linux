@@ -170,6 +170,8 @@ def main():
     if head[450] == 0xEE:
         die("GPT のディスク(この手順は MBR のみ)")
     p1_start, p1_size = struct.unpack_from("<II", head, 446 + 8)
+    if p1_start < 2048:
+        die(f"第 1 パーティションの開始が 2048 セクタ未満(p1_start={p1_start})")
     p2_type = head[446 + 16 + 4]
     p2_start, p2_size = struct.unpack_from("<II", head, 446 + 16 + 8)
     if p2_type != 0xEF or p2_size != VENTOY_SECTOR_NUM:

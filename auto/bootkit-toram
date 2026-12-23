@@ -106,8 +106,28 @@ copy_live_to ()
 		return 1
 	fi
 
-	umount "${_bk_from}"
-	mount -r -o move "${_bk_to}" "${_bk_from}"
+	if ! umount "${_bk_from}"
+	then
+		# 媒体を外せないときは、RAM の写しを bind で見せて起動を続ける。
+		if mount -r -o bind "${_bk_to}" "${_bk_from}"
+		then
+			log_warning_msg "bootkit-toram: cannot unmount ${_bk_from}; using the RAM copy with a bind mount."
+			return 0
+		fi
+		log_warning_msg "bootkit-toram: cannot unmount ${_bk_from} or bind the RAM copy; booting from the medium."
+		return 1
+	fi
+	if ! mount -r -o move "${_bk_to}" "${_bk_from}"
+	then
+		# 移せないときも、RAM の写しを bind で見せて起動を続ける。
+		if mount -r -o bind "${_bk_to}" "${_bk_from}"
+		then
+			log_warning_msg "bootkit-toram: cannot move the RAM copy to ${_bk_from}; using it with a bind mount."
+			return 0
+		fi
+		log_warning_msg "bootkit-toram: cannot move the RAM copy to ${_bk_from} or bind it; the RAM copy remains at ${_bk_to}."
+		return 1
+	fi
 	rmdir "${_bk_to}"
 	return 0
 }

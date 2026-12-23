@@ -54,7 +54,7 @@ sh tests/test-forky-hook.sh
 python3 -B tests/test-forky-deps.py
 ```
 
-公開索引は更新されるため、版の固定ではなく対象名の限定である。検査は現在の公開索引で行い、取得不能時の終了コードは 77。索引を再利用する場合は `sh tests/check-package-lists.sh CACHE_DIR`。新しいディレクトリを指定すると索引を更新する。フレーバーの検査は全 6 構成の hook 生成と構文、別スイートの常設禁止を検査する。hook の試験では偽の APT を使い、pin 100 / 990、対象リリース指定がないこと、正常更新、更新なし、基盤の版の変更、限定リスト外の forky への波及、取得・導入・照合・後始末の失敗を区別し、いずれでも取得元・pin・索引の削除と clean の実行を検査する。
+公開索引は更新されるため、版の固定ではなく対象名の限定である。検査は現在の公開索引で行い、取得不能時の終了コードは 77。索引を再利用する場合は `sh tests/check-package-lists.sh CACHE_DIR`。新しいディレクトリを指定すると索引を更新する。`tests/check-package-lists.sh` は 7 フレーバー(cli・diag・lxqt・icewm・storage・dynamata・live)を amd64・arm64 の各 2 アーキテクチャで検査する。`tests/test-flavor-files.sh` は cli・icewm・lxqt と diag の amd64・arm64(計 5 構成)の生成・切り替え、hook の生成と構文、別スイートの常設禁止を検査する。hook の試験では偽の APT を使い、pin 100 / 990、対象リリース指定がないこと、正常更新、更新なし、基盤の版の変更、限定リスト外の forky への波及、取得・導入・照合・後始末の失敗を区別し、いずれでも取得元・pin・索引の削除と clean の実行を検査する。
 
 ## 索引の出典
 

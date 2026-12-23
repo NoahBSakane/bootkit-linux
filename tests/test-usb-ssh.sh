@@ -82,7 +82,7 @@ for user in nobody gone; do
 done
 
 # Live: USB がどうであっても、鍵だけの設定を書いてから SSH を開く。
-sed "s|lib=/usr/lib/bootkit|lib=$WORK/lib|; s|/etc/ssh|$WORK/etc/ssh|g" "$HERE/auto/bootkit-usb-ssh" > "$WORK/usb-ssh"
+sed "s|^lib=/usr/lib/bootkit\$|lib=\"$WORK/lib\"|; s|^conf=/etc/ssh/sshd_config.d/bootkit-usb-ssh.conf\$|conf=\"$WORK/etc/ssh/sshd_config.d/bootkit-usb-ssh.conf\"|" "$HERE/auto/bootkit-usb-ssh" > "$WORK/usb-ssh"
 cat > "$WORK/lib/usb-keys" <<'STUB'
 #!/bin/sh
 printf 'usb-keys %s\n' "$*" >> "$WORK/calls"

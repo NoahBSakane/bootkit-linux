@@ -36,7 +36,7 @@ if [ -z "${BOOTKIT_CASE_STAGE:-}" ] && [ -d "$HERE/build/work/cs" ]; then
 fi
 cd "$COPY"
 tests='test-diag-packages.sh test-flavor-files.sh test-forky-hook.sh test-boot-config.sh test-survey.sh test-disk-guard.sh test-release-assets.sh'
-for optional in test-additive.sh test-calamares-layers.sh test-installer-layer.sh test-installer-layer-mutations.sh test-layers.sh test-layer-mutations.sh test-qemu-boot-args.sh test-forky-deps.py; do
+for optional in test-additive.sh test-calamares-layers.sh test-installer-layer.sh test-installer-layer-mutations.sh test-layers.sh test-layer-mutations.sh test-qemu-boot-args.sh test-apt-sources.sh test-bios-grub.sh test-dynamata-preseed.sh test-firmware-copy.sh test-installer-exfat.sh test-locale.sh test-matapad-preseed.sh test-mdadm-arrays.sh test-post-bundle.sh test-remove-live-parts.sh test-survey-mutations.sh test-toram.sh test-usb-files.sh test-usb-ssh.sh test-forky-deps.py; do
     if [ -f "tests/$optional" ]; then tests="$tests $optional"; fi
 done
 # 試験ごとの作業領域は独立。コピーの時間・容量はリポジトリの総容量に比例する。

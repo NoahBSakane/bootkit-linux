@@ -223,7 +223,7 @@ check_common() {
                 [ "$MOCK_PASSWD_STATUS" != 0 ] || fail 'ssh-on の起動が失敗した'
             fi
             printf '%s\n' \
-                'SSH を起動する。LAN から、user でログインできるようになる。先にパスワードを変更する' \
+                'Start SSH. You can log in from the LAN as user. Change the password first.' \
                 "$passwd_command" > expected-ssh
             if [ "$MOCK_PASSWD_STATUS" = 0 ]; then
                 printf '%s\n' "sudo tee $WORK/ssh-on.conf" 'sudo systemctl restart ssh' 'systemctl restart ssh' \

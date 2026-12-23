@@ -69,7 +69,8 @@ for entry in "$@"; do
 	rest=${rest#*:}
 	max=${rest%%:*}
 	[ "$dev" != "$entry" ] || { bad "bad entry: $entry"; continue; }
-	case "$min$max" in *[!0-9]* | "") bad "$dev: MIN/MAX must be numbers (got '$min' '$max')"; continue ;; esac
+	case "$min" in *[!0-9]* | "") bad "$dev: MIN/MAX must be numbers (got '$min' '$max')"; continue ;; esac
+	case "$max" in *[!0-9]* | "") bad "$dev: MIN/MAX must be numbers (got '$min' '$max')"; continue ;; esac
 	blk="$SYSFS/block/$dev"
 	[ -e "$blk" ] || { bad "$dev: not found"; continue; }
 	real=$(readlink -f "$blk" 2>/dev/null || echo "$blk")

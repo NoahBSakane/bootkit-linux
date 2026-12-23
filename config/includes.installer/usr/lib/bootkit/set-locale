@@ -26,14 +26,38 @@ case $lang in
 esac
 
 [ -f "$gen" ] || : > "$gen"
+# LANG から locale.gen の第 1 欄に書く名前と、ドットの有無を求める。
+# sr_RS.UTF-8@latin は、SUPPORTED の sr_RS@latin UTF-8 に対応する。
+# ドットが無い名前は文字コードが分からないので、行を足さない。
+lang_name=$lang
+lang_dotless=0
+case $lang in
+    *.*)
+        case $lang in
+            *@*) lang_name="${lang%%.*}@${lang#*@}" ;;
+        esac
+        ;;
+    *) lang_dotless=1 ;;
+esac
+
 # 使わない言語を生成しない。Calamares は選んだ表示言語(en_US)と時刻帯の地域の書式(ru_RU など)を
 # 生成対象に足すので、ここで使う物以外の行を注記にする。外した物があれば、作り直して生成済みの分も消す。
 regen=--keep-existing
-if awk -v lang="$lang" '
-    /^[^#[:space:]]/ && $1 != "en_GB.UTF-8" && $1 != "en_DK.UTF-8" && $1 != lang { found = 1 }
+if awk -v name="$lang_name" -v dotless="$lang_dotless" '
+    function keep(n) {
+        if (n == "en_GB.UTF-8" || n == "en_DK.UTF-8" || n == name) return 1
+        if (dotless == 1 && (substr(n, 1, length(name) + 1) == name "." || substr(n, 1, length(name) + 1) == name "@")) return 1
+        return 0
+    }
+    /^[^#[:space:]]/ && !keep($1) { found = 1 }
     END { exit !found }' "$gen"; then
-    awk -v lang="$lang" '
-        /^[^#[:space:]]/ && $1 != "en_GB.UTF-8" && $1 != "en_DK.UTF-8" && $1 != lang { print "# " $0; next }
+    awk -v name="$lang_name" -v dotless="$lang_dotless" '
+        function keep(n) {
+            if (n == "en_GB.UTF-8" || n == "en_DK.UTF-8" || n == name) return 1
+            if (dotless == 1 && (substr(n, 1, length(name) + 1) == name "." || substr(n, 1, length(name) + 1) == name "@")) return 1
+            return 0
+        }
+        /^[^#[:space:]]/ && !keep($1) { print "# " $0; next }
         { print }' "$gen" > "$gen.bootkit"
     cat "$gen.bootkit" > "$gen"
     rm "$gen.bootkit"
@@ -41,15 +65,53 @@ if awk -v lang="$lang" '
 fi
 for locale in en_GB.UTF-8 en_DK.UTF-8 "$lang"; do
     case $locale in C.* | *[!A-Za-z0-9_.@-]*) continue ;; esac
-    line="$locale ${locale##*.}"
-    if grep -qx "$line" "$gen"; then
-        continue
-    elif grep -qx "# *$line" "$gen"; then
-        sed "s/^# *$line\$/$line/" "$gen" > "$gen.bootkit"
-        cat "$gen.bootkit" > "$gen"
-        rm "$gen.bootkit"
+    name=$locale
+    charset=
+    case $locale in
+        *.*)
+            charset=${locale#*.}
+            charset=${charset%%@*}
+            case $locale in
+                *@*) name="${locale%%.*}@${locale#*@}" ;;
+            esac
+            ;;
+    esac
+    if [ -n "$charset" ]; then
+        line="$name $charset"
+        if grep -qx "$line" "$gen"; then
+            continue
+        elif grep -qx "# *$line" "$gen"; then
+            sed "s/^# *$line\$/$line/" "$gen" > "$gen.bootkit"
+            cat "$gen.bootkit" > "$gen"
+            rm "$gen.bootkit"
+        else
+            echo "$line" >> "$gen"
+        fi
     else
-        echo "$line" >> "$gen"
+        # 文字コードが分からないので、行を足さない。既にある行は生かす。
+        if awk -v name="$name" '
+            function same(n) {
+                return n == name || substr(n, 1, length(name) + 1) == name "." || substr(n, 1, length(name) + 1) == name "@"
+            }
+            /^[^#[:space:]]/ && same($1) { found = 1 }
+            END { exit !found }' "$gen"; then
+            continue
+        fi
+        if awk -v name="$name" '
+            function same(n) {
+                return n == name || substr(n, 1, length(name) + 1) == name "." || substr(n, 1, length(name) + 1) == name "@"
+            }
+            /^# *[^[:space:]]/ && !done {
+                line = $0
+                sub(/^# */, "", line)
+                split(line, f)
+                if (same(f[1])) { print line; done = 1; next }
+            }
+            { print }
+            END { exit !done }' "$gen" > "$gen.bootkit"; then
+            cat "$gen.bootkit" > "$gen"
+        fi
+        rm "$gen.bootkit"
     fi
 done
 

@@ -12,7 +12,7 @@ sudo python3 -I ventoy/update-ventoy-mbr.py --ventoy-dir ./ventoy-1.1.18 /dev/rd
 sudo python3 -I ventoy/update-ventoy-mbr.py --ventoy-dir ./ventoy-1.1.18 --backup-dir ./backup --apply /dev/rdisk4
 ```
 
-- 対象は、MBR で、第 2 パーティションが Ventoy の形(タイプ 0xEF、65536 セクタ、ラベル VTOYEFI)で、セキュアブート版(`/EFI/BOOT/grubx64_real.efi` がある)のディスクに限る。GPT・セキュアブート版でないもの・第 3 以降のパーティションがあるものは拒否する。非セキュアブート版は、本物が呼ぶ `vtoycli partresize -s` を再現していないため扱わない。
+- 対象は、MBR で、第 1 パーティションの開始が 2048 セクタ(1MiB)以降で、第 2 パーティションが Ventoy の形(タイプ 0xEF、65536 セクタ、ラベル VTOYEFI)で、セキュアブート版(`/EFI/BOOT/grubx64_real.efi` がある)のディスクに限る。GPT・第 1 パーティションの開始が 2048 セクタ未満のもの・セキュアブート版でないもの・第 3 以降のパーティションがあるものは拒否する。非セキュアブート版は、本物が呼ぶ `vtoycli partresize -s` を再現していないため扱わない。
 - 書き込み前に、先頭 1MiB と第 2 パーティションを `--backup-dir` へ退避し、書き込み後に全領域を読み戻して照合する。書き込みは 512 バイト境界に揃えてある(`/dev/rdisk` は端数の書き込みができない)。
 - Mac のデバイスへの書き込みは root が要る。先に `diskutil unmountDisk diskN` でマウントを外す。
 - 検証(2026-10-26): Alpine Linux 上の本物の `Ventoy2Disk.sh -I` で作った 2GiB の仮ディスクに、起動コード・コア領域を壊した状態を作り、本物の `-u` とこのスクリプトを同じ入力で実行して比較した。active フラグの入れ替えがある場合とない場合の両方で、先頭 1MiB と第 2 パーティションの先頭 64,883 セクタが完全に一致した。第 2 パーティションの末尾は、Alpine の busybox `dd` が書き漏らして本物の方が欠けた(約 647 セクタ)。Alpine などの busybox 環境では本物の更新スクリプトを使わない。

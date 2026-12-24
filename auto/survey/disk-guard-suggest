@@ -29,7 +29,7 @@ for disk in $(disks); do
     done
     printf '  by-id:%s\n' "${ids:- N-A}"
     # guard の区切りとして解釈されるカンマを含む型番は、安全な文字列で表現できない。
-    case "$token" in ''|N-A|*,*) printf '%s\n' 'N-A: model usable by guard; suggestion stopped'; invalid=1; continue ;; esac
+    case "$token" in ''|N-A|*,*) printf '%s\n' 'N-A: model unusable by guard; suggestion stopped'; invalid=1; continue ;; esac
     expect="${expect}${expect:+,}$disk:$min:$max:$token"
 done
 if [ -n "$expect" ] && [ "$invalid" = 0 ]; then

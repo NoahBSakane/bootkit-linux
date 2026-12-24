@@ -29,11 +29,6 @@ mkdir -p "$COPY/.test-tmp"
 # 個々の試験が TMPDIR を使う場合も、必ず空白を含むコピー内で動かす。
 TMPDIR=$COPY/.test-tmp
 export TMPDIR
-# 大文字小文字を区別する作業領域(マウント済み)はコピーに含まれないので、コピー元の実体を使う。
-if [ -z "${BOOTKIT_CASE_STAGE:-}" ] && [ -d "$HERE/build/work/cs" ]; then
-    BOOTKIT_CASE_STAGE=$HERE/build/work/cs
-    export BOOTKIT_CASE_STAGE
-fi
 cd "$COPY"
 tests='test-diag-packages.sh test-flavor-files.sh test-forky-hook.sh test-boot-config.sh test-survey.sh test-disk-guard.sh test-release-assets.sh'
 for optional in test-additive.sh test-calamares-layers.sh test-installer-layer.sh test-installer-layer-mutations.sh test-layers.sh test-layer-mutations.sh test-qemu-boot-args.sh test-apt-sources.sh test-bios-grub.sh test-dynamata-preseed.sh test-direct-link-conf.sh test-firmware-copy.sh test-installer-exfat.sh test-locale.sh test-matapad-preseed.sh test-mdadm-arrays.sh test-post-bundle.sh test-remove-live-parts.sh test-survey-mutations.sh test-toram.sh test-usb-files.sh test-usb-ssh.sh test-forky-deps.py; do

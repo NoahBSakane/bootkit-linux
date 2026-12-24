@@ -272,6 +272,7 @@ check_parts() {
     case "$kind:$flavor" in live:icewm|*:lxqt) firefox=yes ;; esac
     check_part "$avahi" "$merged/usr/sbin/avahi-daemon"
     check_part "$avahi" "$merged/etc/NetworkManager/conf.d/bootkit-direct-link.conf"
+    check_part "$avahi" "$merged/etc/systemd/system/NetworkManager-wait-online.service.d/timeout.conf"
     check_part "$firefox" "$merged/usr/bin/firefox-esr"
 }
 check_part() {

@@ -15,7 +15,7 @@ amd64 と arm64 に各1つの ISO を作る。すべての起動・導入構成�
 
 `auto/config` は live-build の共通設定と生成物を用意する。共通の基本パッケージは `config/package-lists/base.list.chroot` に置き、live-build が読む。`0900-layers.hook.binary` は `binary_rootfs` が作った実際の基本イメージを使い、ISO のチェックサム生成前に差分層を作る。`auto/flavor` が diag と GUI のパッケージ・設定を生成し、storage・dynamata・Live 専用の層の一覧は `config/layer-packages/` の `storage.list`・`dynamata.list`・`live.list` に置く。
 
-Live 専用の層には、導入先に要らない物だけを入れる。`avahi-daemon`(名前は `bootkit.local`)、直結用の NetworkManager の設定、IceWM では `firefox-esr`。LXQt の Firefox は Debian の `task-lxqt-desktop` が LXQt 層に入れるので、LXQt の導入先にも入る。導入の経路はこの層を読まないので、導入時に消す手間も無い。`auto/layers check` が、`avahi-daemon` と直結用の設定が Live と mataPad・Dynamata にだけあり、`firefox-esr` が Live の IceWM、Live と導入先の LXQt にだけあることを確かめる。
+Live 専用の層には、導入先に要らない物だけを入れる。`avahi-daemon`(名前は `bootkit.local`)、直結用の NetworkManager の設定と wait-online の待ちを短くする drop-in、IceWM では `firefox-esr`。LXQt の Firefox は Debian の `task-lxqt-desktop` が LXQt 層に入れるので、LXQt の導入先にも入る。導入の経路はこの層を読まないので、導入時に消す手間も無い。`auto/layers check` が、`avahi-daemon` と直結用の設定と wait-online の待ちを短くする drop-in が Live と mataPad・Dynamata にだけあり、`firefox-esr` が Live の IceWM、Live と導入先の LXQt にだけあることを確かめる。
 
 `auto/layers` は実際に重ねる下位層を overlayfs の lowerdir にしてパッケージを導入し、upperdir を xattr 付きの SquashFS に圧縮する。各層の dpkg の `status` は、下位層も含めた構成全体の台帳になる。dpkg のパッケージ情報と APT の状態の差分も同じ層に入る。IceWM は diag の上に構築する通常用と、基本層に直接載せる mataPad・Dynamata 用(`10-icewm-matapad`)を使い分ける。
 

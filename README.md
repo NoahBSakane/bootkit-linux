@@ -81,7 +81,7 @@ Debian Installer の `Start installer` で選ぶ cli・icewm・lxqt は、対応
 
 Live だけで使う物(IceWM の Firefox、直結用の mDNS)は `10-<名前>-live` の層に分け、Live でだけ重ねる。導入先には写さない。
 
-各差分は追加・上書きだけで構成し、削除を表す whiteout と opaque 属性をビルド時に検査する。d-i のコピー失敗は画面と `/var/log/syslog` に理由を出す。
+各差分は追加・上書きだけで構成し、削除を表す whiteout と opaque 属性をビルド時に検査する。d-i のコピー失敗は `/var/log/syslog` に理由を残す。
 
 - `cli`: コマンドラインのみ。
 - `lxqt`: LXQt と Calamares と Firefox を足す。電源管理の初回の通知と電池の監視は、電池のある機器だけで出す。
@@ -151,7 +151,7 @@ DHCP サーバーのある LAN では、これまでどおり配られた住所�
 3. `Safe / Survey`: IceWM の safe mode・fail-safe・copy to RAM。amd64 には Hardware survey の generic・Lenovo G560・ThinkPad Edge 14 (0578) も表示し、すべて `bootkit.safe=1` を付ける。
 4. `Start installer`: `Start installer (icewm)`・`Start installer (lxqt)`・`Start installer (cli)`・`mataPad (RAID 1)`・`Dynamata (single disk)`。amd64・arm64 の両方にあり、各項目が `bootkit.flavor=` で導入対象を指定する。
 5. `Advanced install options`: 従来の expert・automated・rescue など。フレーバーを指定しない項目は CLI を導入する。
-6. `Utilities`: amd64 の `Memtest86+`、UEFI firmware settings、媒体の整合性検査(`Verify integrity of the boot medium`)など。媒体の整合性検査は GRUB(UEFI)にだけあり、BIOS の syslinux のメニューには無い。arm64 に memtest は表示しない。
+6. `Utilities`: amd64 の `Memtest86+`、UEFI firmware settings、媒体の整合性検査(`Verify integrity of the boot medium`)など。媒体の整合性検査は GRUB(UEFI)にだけあり、BIOS の syslinux のメニューには無い。`Hardware Detection Tool (HDT)` は BIOS の syslinux のメニューにだけあり、GRUB(UEFI)には無い。arm64 に memtest は表示しない。
 
 `Live system, copy to RAM` は IceWM に `toram` を加え、Live のファイルシステムを RAM にコピーする。コピーを完了して起動したあとは起動 USB を取り外せる。Live のコピーと通常の動作に足りる RAM が必要。
 

@@ -122,9 +122,10 @@ CI の amd64 ISO を、Ventoy 1.1.18 で作った USB(データ用の区画は e
   - 束は初回起動で 1 回だけ走って `ok` になり、再起動後は走らなかった。別に、途中で失敗する束でも試し、起動と SSH はそのままで、理由が記録に残った。
   - `libnss-mdns` を足した後の ISO で導入し直すと、mataPad から、直結した Live の `bootkit.local` を引けて、その名前で SSH サーバーまで届いた。足す前の ISO では引けなかった。
 
+直結での起動待ちは直した。DHCP サーバーの無い直結で `NetworkManager-wait-online` が 1 分待って失敗し、`nmbd`・`smbd` の起動が約 1 分遅れた動作は、直結用(NetworkManager)設定に IPv6 の `may-fail` と RA 待ちの短縮を足して解消した(実機未確認)。
+
 気づいた動作(修正していない)は次のとおり。
 
-- DHCP サーバーの無い直結で起動すると、`NetworkManager-wait-online` が 1 分待って失敗し、systemd の状態は degraded になる。`nmbd`・`smbd` はそれを待つので、共有は起動から 1 分ほど遅れて開く。SSH は待たない。
 - 導入の記録に、無害な `getfattr: …: Operation not supported` が約 6,850 行出る。`10-icewm-matapad` 層に拡張属性が 1 つも無いため。
 - 導入の途中で `usbutils` を足そうとして失敗する警告が出る。ISO の pool に無いため。
 - QEMU では `systemd-ssh-generator` が AF_VSOCK の番号を読めず、起動のたびに失敗の行を出す。

@@ -18,12 +18,9 @@ apply_layer() (
     size=0
     log() {
         message="bootkit-layer: flavor=$layer bytes=$size seconds=$(($(date +%s) - start)) $*"
+        # stderr is captured by live-installer's log-output into syslog; do not write to the progress screen directly.
         printf '%s\n' "$message" >&2
         printf '%s\n' "$message" >> "$syslog" 2>/dev/null || :
-        # log-output captures stderr; explicitly show the reason on the installer console.
-        if [ -w /dev/tty ] && [ "${BOOTKIT_NO_TTY:-0}" != 1 ]; then
-            (printf '%s\n' "$message" > /dev/tty) 2>/dev/null || :
-        fi
     }
     image=$medium/10-$layer.squashfs
     [ -f "$image" ] || { log 'WARNING: layer missing; keeping CLI'; exit 1; }

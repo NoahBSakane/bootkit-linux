@@ -122,7 +122,9 @@ CI の amd64 ISO を、Ventoy 1.1.18 で作った USB(データ用の区画は e
   - 束は初回起動で 1 回だけ走って `ok` になり、再起動後は走らなかった。別に、途中で失敗する束でも試し、起動と SSH はそのままで、理由が記録に残った。
   - `libnss-mdns` を足した後の ISO で導入し直すと、mataPad から、直結した Live の `bootkit.local` を引けて、その名前で SSH サーバーまで届いた。足す前の ISO では引けなかった。
 
-直結での起動待ちは直した。DHCP サーバーの無い直結で `NetworkManager-wait-online` が 1 分待って失敗し、`nmbd`・`smbd` の起動が約 1 分遅れた動作は、直結用(NetworkManager)設定に IPv6 の `may-fail` と RA 待ちの短縮を足して解消した(実機未確認)。
+直結での起動待ちは直した。`NetworkManager-wait-online.service` の drop-in で待ちを 10 秒にし、DHCP サーバーの無い直結では約 10 秒で `smbd`・`nmbd` が動く。IPv4 のリンクローカル(169.254.x.x)の住所は残る(実機未確認)。
+
+DHCP の応答に 10 秒を超える網では、住所をもらう前に Samba(`smbd`・`nmbd`)が動き出す。
 
 気づいた動作(修正していない)は次のとおり。
 

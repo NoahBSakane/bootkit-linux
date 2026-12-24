@@ -71,7 +71,7 @@ amd64 の起動メニューにある `Hardware survey: generic, auto`、`Hardwar
 
 ## ローカルのテスト
 
-`make` または `make help` で一覧を表示する。`make test` は `tests/test-*.sh` と `tests/test-forky-deps.py` を並列に実行して結果を集計し、失敗があれば非 0 で終わる。空白を含むパスのコピー試験は独立した段階で実行する。`make test-survey` は検査スクリプト、`make test-boot` は起動設定だけを検査する。macOS の make と GNU make に対応し、ISO のビルド・通信・push は行わない。実デバイスを使わず、偽の sysfs/proc とコマンドで検査する。survey の全プロファイル・要約・ログ・案内・エラーの ASCII 出力と要約の寸法を検査し、日本語を混ぜた版と安全条件を壊した版が落ちることも並列に確かめる。
+`make` または `make help` で一覧を表示する。`make test` は `tests/test-*.sh` と `tests/test-forky-deps.py` を並列に実行して結果を集計し、失敗があれば非 0 で終わる。空白を含むパスのコピー試験は独立した段階で実行する。`make test-survey` は検査スクリプト、`make test-boot` は起動設定だけを検査する。Makefile 自体は macOS の make と GNU make のどちらでも動く。試験は Debian 13(trixie)など Debian 系の Linux で動かすこと。素の macOS では動かない。要る道具の Debian パッケージは `make`・`python3`・`python3-yaml`・`dpkg`・`coreutils`・`sed`・`cpio`・`gzip` である。`shellcheck`・`xz-utils` は、あれば使い、なくても通る。ISO のビルド・通信・push は行わない。実デバイスを使わず、偽の sysfs/proc とコマンドで検査する。survey の全プロファイル・要約・ログ・案内・エラーの ASCII 出力と要約の寸法を検査し、日本語を混ぜた版と安全条件を壊した版が落ちることも並列に確かめる。
 
 ## フレーバー
 

@@ -150,6 +150,6 @@ CI の amd64 ISO を光学ドライブとして QEMU につなぎ、設定・鍵
 
 ## 直結での起動待ち(実機未確認)
 
-`NetworkManager-wait-online.service` の drop-in で待ちを 10 秒にし、DHCP サーバーの無い直結では約 10 秒で `smbd`・`nmbd` が動く。IPv4 のリンクローカル(169.254.x.x)の住所は残る。この修正は 2026-12-22 の結果の後に加えたもので、修正後の ISO では実機・仮想環境とも未確認である。
+`NetworkManager-wait-online.service` の drop-in で待ちを 10 秒にし、DHCP サーバーの無い直結では約 10 秒で起動の待ちが終わる。mataPad の導入先では storage 層の Samba(`smbd`・`nmbd`)が `network-online.target` を待つので、この待ちも約 10 秒になる。Live と Dynamata には Samba が入らない。IPv4 のリンクローカル(169.254.x.x)の住所は残る。この修正は 2026-12-22 の結果の後に加えたもので、修正後の ISO では実機・仮想環境とも未確認である。
 
-DHCP の応答に 10 秒を超える網では、住所をもらう前に Samba(`smbd`・`nmbd`)が動き出す。
+DHCP の応答に 10 秒を超える網では、mataPad の導入先で住所をもらう前に Samba(`smbd`・`nmbd`)が動き出す。

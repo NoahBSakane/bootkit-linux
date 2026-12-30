@@ -23,10 +23,11 @@ case "$FLAVOR" in
 	diag)
         arch=${3:?expected amd64 or arm64}
         awk -v arch="$arch" '
-            BEGIN { depth = 0; active[0] = 1 }
+            BEGIN { depth = 0; active[0] = 1; failed = 0 }
             $1 == "#if" {
                 if ($2 != "ARCHITECTURES" || NF < 3) {
                     print "invalid #if: " $0 > "/dev/stderr"
+                    failed = 1
                     exit 1
                 }
                 matches = 0
@@ -40,6 +41,7 @@ case "$FLAVOR" in
             $1 == "#else" {
                 if (!depth || has_else[depth] || NF != 1) {
                     print "invalid #else: " $0 > "/dev/stderr"
+                    failed = 1
                     exit 1
                 }
                 active[depth] = active[depth - 1] && !branch[depth]
@@ -48,13 +50,14 @@ case "$FLAVOR" in
             $1 == "#endif" {
                 if (!depth || NF != 1) {
                     print "invalid #endif: " $0 > "/dev/stderr"
+                    failed = 1
                     exit 1
                 }
                 depth--
             }
             active[depth] && NF && $1 !~ /^#/ { print }
             END {
-                if (depth) {
+                if (depth && !failed) {
                     print "missing #endif" > "/dev/stderr"
                     exit 1
                 }

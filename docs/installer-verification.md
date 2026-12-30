@@ -122,9 +122,6 @@ CI の amd64 ISO を、Ventoy 1.1.18 で作った USB(データ用の区画は e
   - 束は初回起動で 1 回だけ走って `ok` になり、再起動後は走らなかった。別に、途中で失敗する束でも試し、起動と SSH はそのままで、理由が記録に残った。
   - `libnss-mdns` を足した後の ISO で導入し直すと、mataPad から、直結した Live の `bootkit.local` を引けて、その名前で SSH サーバーまで届いた。足す前の ISO では引けなかった。
 
-直結での起動待ちは直した。`NetworkManager-wait-online.service` の drop-in で待ちを 10 秒にし、DHCP サーバーの無い直結では約 10 秒で `smbd`・`nmbd` が動く。IPv4 のリンクローカル(169.254.x.x)の住所は残る(実機未確認)。
-
-DHCP の応答に 10 秒を超える網では、住所をもらう前に Samba(`smbd`・`nmbd`)が動き出す。
 
 気づいた動作(修正していない)は次のとおり。
 
@@ -150,3 +147,9 @@ CI の amd64 ISO を光学ドライブとして QEMU につなぎ、設定・鍵
 見つけて直した動作は 1 つ。Live 用の `live-tools` が d-i のどの導入先にも残り、`update-initramfs` を差し替えていた。導入時に消すようにした。
 
 未実施は dynabook の実機(無線 LAN・蓋・電池)、UEFI での Ventoy からの起動、arm64 の導入。
+
+## 直結での起動待ち(実機未確認)
+
+`NetworkManager-wait-online.service` の drop-in で待ちを 10 秒にし、DHCP サーバーの無い直結では約 10 秒で `smbd`・`nmbd` が動く。IPv4 のリンクローカル(169.254.x.x)の住所は残る。この修正は 2026-12-22 の結果の後に加えたもので、修正後の ISO では実機・仮想環境とも未確認である。
+
+DHCP の応答に 10 秒を超える網では、住所をもらう前に Samba(`smbd`・`nmbd`)が動き出す。

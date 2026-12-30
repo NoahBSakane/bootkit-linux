@@ -24,7 +24,11 @@ case "$FLAVOR" in
         arch=${3:?expected amd64 or arm64}
         awk -v arch="$arch" '
             BEGIN { depth = 0; active[0] = 1 }
-            $1 == "#if" && $2 == "ARCHITECTURES" {
+            $1 == "#if" {
+                if ($2 != "ARCHITECTURES" || NF < 3) {
+                    print "invalid #if: " $0 > "/dev/stderr"
+                    exit 1
+                }
                 matches = 0
                 for (i = 3; i <= NF; i++)
                     if ($i == arch) matches = 1

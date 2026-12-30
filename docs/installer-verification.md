@@ -122,9 +122,9 @@ CI の amd64 ISO を、Ventoy 1.1.18 で作った USB(データ用の区画は e
   - 束は初回起動で 1 回だけ走って `ok` になり、再起動後は走らなかった。別に、途中で失敗する束でも試し、起動と SSH はそのままで、理由が記録に残った。
   - `libnss-mdns` を足した後の ISO で導入し直すと、mataPad から、直結した Live の `bootkit.local` を引けて、その名前で SSH サーバーまで届いた。足す前の ISO では引けなかった。
 
+
 気づいた動作(修正していない)は次のとおり。
 
-- DHCP サーバーの無い直結で起動すると、`NetworkManager-wait-online` が 1 分待って失敗し、systemd の状態は degraded になる。`nmbd`・`smbd` はそれを待つので、共有は起動から 1 分ほど遅れて開く。SSH は待たない。
 - 導入の記録に、無害な `getfattr: …: Operation not supported` が約 6,850 行出る。`10-icewm-matapad` 層に拡張属性が 1 つも無いため。
 - 導入の途中で `usbutils` を足そうとして失敗する警告が出る。ISO の pool に無いため。
 - QEMU では `systemd-ssh-generator` が AF_VSOCK の番号を読めず、起動のたびに失敗の行を出す。
@@ -147,3 +147,9 @@ CI の amd64 ISO を光学ドライブとして QEMU につなぎ、設定・鍵
 見つけて直した動作は 1 つ。Live 用の `live-tools` が d-i のどの導入先にも残り、`update-initramfs` を差し替えていた。導入時に消すようにした。
 
 未実施は dynabook の実機(無線 LAN・蓋・電池)、UEFI での Ventoy からの起動、arm64 の導入。
+
+## 直結での起動待ち(実機未確認)
+
+`NetworkManager-wait-online.service` の drop-in で待ちを 10 秒にし、DHCP サーバーの無い直結では約 10 秒で起動の待ちが終わる。mataPad の導入先では storage 層の Samba(`smbd`・`nmbd`)が `network-online.target` を待つので、この待ちも約 10 秒になる。Live と Dynamata には Samba が入らない。IPv4 のリンクローカル(169.254.x.x)の住所は残る。この修正は 2026-12-22 の結果の後に加えたもので、修正後の ISO では実機・仮想環境とも未確認である。
+
+DHCP の応答に 10 秒を超える網では、mataPad の導入先で住所をもらう前に Samba(`smbd`・`nmbd`)が動き出す。

@@ -37,7 +37,9 @@ wipe=<yes か no。省略すると no>
 | 起動方式 | 1 番目 | 2 番目 | 3 番目 |
 | --- | --- | --- | --- |
 | UEFI | EFI システムパーティション 538 MB | ext4 の `/`(残り全部) | swap 4096 MB |
-| BIOS(CSM) | BIOS boot 2 MB | ext4 の `/`(残り全部) | swap 4096 MB |
+| BIOS(CSM) | BIOS boot 1 MiB | ext4 の `/`(残り全部) | swap 4096 MB |
+
+表の MB の値は partman の設定値で、BIOS boot は設定値が partman の単位で 2 MB、1 MiB 単位のアラインメントで丸まり、実サイズは 1 MiB になる。
 
 UEFI では署名付きの GRUB と shim を入れるので、Secure Boot は有効のままでよい。前の OS の起動項目が本体に残っていても起動できるよう、GRUB は既定の場所(amd64 は `EFI/BOOT/BOOTX64.EFI`、arm64 は `EFI/BOOT/BOOTAA64.EFI`)にも置く。
 

@@ -47,6 +47,8 @@ check_templates() {
     contains "$sys/menu.cfg" 'include stdmenu.cfg'
     contains "$sys/menu.cfg" '@OPTIONAL_INSTALLER_INCLUDE@'
     contains "$sys/utilities.cfg" '@OPTIONAL_MEMTEST_INCLUDE@'
+    contains "$sys/utilities.cfg" 'label hdt'
+    grep -Fq 'com32 hdt.c32' "$sys/utilities.cfg" || fail 'BIOS の HDT がない'
     contains "$sys/memtest.cfg" 'label memtest'
     grep -q 'menu label .*Memtest86+' "$sys/memtest.cfg" || fail 'BIOS の Memtest86+ がない'
     contains "$sys/live.cfg.in" 'label live-@FLAVOUR@-icewm'
